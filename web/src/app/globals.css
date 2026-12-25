@@ -69,3 +69,15 @@
   html { scroll-behavior: auto; }
   *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* The playground: one size decides everything, and it follows the screen. */
+.playing, .playing body { overflow: hidden; overscroll-behavior: none; touch-action: none; }
+.play {
+  --slot: clamp(46px, min((100vw - 40px) / 10.6, 15vh), 104px); --gap: calc(var(--slot) * 0.1); --tray: calc(var(--slot) * 1.55);
+  touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  @media (max-width: 639px) { --slot: calc((100vw - 32px) / 7); --tray: calc(var(--slot) * 2.7); }
+}
+.soap { border-radius: 50%; background: radial-gradient(circle at 31% 27%, #fff 0 9%, #fff0 15%), radial-gradient(circle, #fff3 45%, #fffc 100%); box-shadow: inset 0 0 0 2px #ffffffd0, inset 3px 3px 7px #ff9adf90, inset -3px -3px 7px #7ccdff; }
+.star { clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+@keyframes puff { 0% { scale: 0.4; } 100% { scale: 1; } }
+@keyframes hatch { 0%, 38%, 100% { rotate: 0deg; scale: 1; } 6%, 18%, 30% { rotate: -13deg; } 12%, 24%, 36% { rotate: 13deg; } 44% { scale: 1.3; opacity: 1; } 52% { scale: 0; opacity: 0; } 62% { scale: 0; opacity: 0; } 82% { scale: 1.12; opacity: 1; } }

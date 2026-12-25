@@ -371,6 +371,7 @@ export class Jelly {
       if (nap) leanT[1] += 0.1
       if (name === 'notify' && this.moodTime > 1.9) { this.moodTime = 0.001; this.hop(0.3) }
     }
+    ;({ offX, offZ, sT, leanT, mood } = this.steer({ offX, offZ, sT, leanT, mood }, dt))
     const wind = this.crouch > 0
     if (wind) { sT = 1 - 0.075 * this.jump; if ((this.crouch -= dt) <= 0) { this.v[1] = this.jump; this.at[1] = 0.001; this.jump = 0; this.sV += 3.4 } }
     if (this.at[1] > 0) sT = 1 + min(0.14, abs(this.v[1]) * 0.045)
@@ -383,12 +384,7 @@ export class Jelly {
       this.sV += ((sT - this.s) * w * w * stiff - 2 * damp * w * this.sV) * h; this.s += this.sV * h
       if (this.s < 0.46) { this.s = 0.46; this.sV = max(0, this.sV) } else if (this.s > 1.5) { this.s = 1.5; this.sV = min(0, this.sV) }
       for (let k = 0; k < 2; k++) { this.leanV[k] += ((leanT[k] - this.lean[k]) * 190 - this.leanV[k] * mix(16, 5, o.wobble)) * h; this.lean[k] += this.leanV[k] * h }
-      if (this.at[1] > 0) {
-        this.v[1] -= 15 * h; this.at[1] += this.v[1] * h
-        if (this.at[1] <= 0) { const hit = -this.v[1]; this.onland?.(hit); this.at[1] = 0; this.v[1] = 0; this.sV -= hit * 1.5; if (hit > 2.6) { this.v[1] = hit * 0.24; this.at[1] = 0.001 } }
-      }
-      this.v[0] += ((offX - this.at[0]) * 210 - this.v[0] * 15) * h; this.at[0] += this.v[0] * h
-      this.v[2] += ((offZ - this.at[2]) * 210 - this.v[2] * 15) * h; this.at[2] += this.v[2] * h
+      this.move(h, offX, offZ)
       this.growV += ((1 - this.grow) * 260 - this.growV * 21) * h; this.grow += this.growV * h
       for (const [k, on] of [['think', name === 'thinking'], ['notify', name === 'notify'], ['sleep', nap]]) {
         this.extraV[k] += ((on ? 1 : 0) - this.extra[k]) * (on ? 230 : 420) * h; this.extraV[k] *= exp(-h * (on ? 13 : 34)); this.extra[k] += this.extraV[k] * h
@@ -397,7 +393,7 @@ export class Jelly {
     // the jelly feels every change of speed
     const dv = this.toBody(this.v.map((c, i) => clamp((c - was[i]) * (i === 1 ? 0.42 : 0.75), -2.6, 2.6)))
     B.inertia(dv, clamp((this.yawV - wasYaw) * 0.62, -2.5, 2.5))
-    B.step(dt, { softness: o.softness, wobble: o.wobble, stiff: this.data.stiff }, this.grips)
+    B.step(dt, { softness: o.softness, wobble: o.wobble, stiff: this.data.stiff }, this.more?.length ? [...this.grips, ...this.more] : this.grips)
 
     // face
     const want = flat(mood), k = ease(this.grab ? 24 : 15)
@@ -405,6 +401,18 @@ export class Jelly {
     if ((this.blinkIn -= dt) < 0) { this.blinkIn = Math.random() < 0.16 ? 0.24 : 2.2 + Math.random() * 3; this.blink = 1 }
     this.blink = max(0, this.blink - dt / 0.17)
   }
+
+  // Where it stands, one short moment later.
+  move(h, offX, offZ) {
+    if (this.at[1] > 0) {
+      this.v[1] -= 15 * h; this.at[1] += this.v[1] * h
+      if (this.at[1] <= 0) { const hit = -this.v[1]; this.onland?.(hit); this.at[1] = 0; this.v[1] = 0; this.sV -= hit * 1.5; if (hit > 2.6) { this.v[1] = hit * 0.24; this.at[1] = 0.001 } }
+    }
+    this.v[0] += ((offX - this.at[0]) * 210 - this.v[0] * 15) * h; this.at[0] += this.v[0] * h
+    this.v[2] += ((offZ - this.at[2]) * 210 - this.v[2] * 15) * h; this.at[2] += this.v[2] * h
+  }
+  // For playmate.js: a last word on where it wants to go and how it feels.
+  steer(aims) { return aims }
 
   // --- picture ---
   box() { return this.rect ||= this.canvas.getBoundingClientRect() }

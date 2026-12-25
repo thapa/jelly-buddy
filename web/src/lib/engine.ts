@@ -44,6 +44,21 @@ export async function makeJelly(canvas: HTMLCanvasElement, options: Partial<Char
   return new Jelly(canvas, options)
 }
 
+// The jelly as the playground uses it: it can be thrown, tickled and fed.
+export type Playmate = Jelly & {
+  r: { ready(): boolean }; ptr: unknown; px: number; opt: Record<string, unknown>; stretch: number; loose: string; chew: number; rect: DOMRect | null; calm: boolean
+  ontell?: (name: string, ...details: never[]) => unknown
+  offer(x: number, y: number): boolean; open(on: boolean): void; eat(color: string): void; nap(on: boolean): Playmate; feel(name: string, seconds: number): Playmate
+  watch(x: number, y: number): void; blow(seconds: number): void; letGo(): void
+  mouthAt(): [number, number]; where(): { x: number; y: number; rx: number; ry: number }; camera(): { tan: number; dist: number }
+}
+export async function makePlaymate(canvas: HTMLCanvasElement, options: Partial<Character> & Record<string, unknown>): Promise<Playmate> {
+  // @ts-ignore plain JavaScript
+  const [{ Playmate }, { shapeReady }] = await Promise.all([import('../../../src/playmate.js'), import('../../../src/shape-data.js')]) as any[]
+  await shapeReady(character.shapeId({ ...START, ...options }))
+  return new Playmate(canvas, options)
+}
+
 // The same jelly as other websites get it.
 export type Buddy = {
   readonly jelly: Jelly | null; mood: string

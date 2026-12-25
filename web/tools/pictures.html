@@ -6,6 +6,8 @@
 import { Jelly } from '/src/jelly.js'
 import { decode } from '/src/character.js'
 import { shapeReady } from '/src/shape-data.js'
+import { readLogo } from '/src/read-logo.js'
+import { CANDY } from '/web/tools/candy.js'
 const { wall, night, day } = await (await fetch('/list')).json(), wait = ms => new Promise(r => setTimeout(r, ms))
 const save = async (name, canvas, type, q) => { out.append(canvas); const b = await new Promise(r => canvas.toBlob(r, type, q)); await fetch('/save/' + name, { method: 'POST', body: b }) }
 await document.fonts.load("100px 'Bagel Fat One'")
@@ -15,8 +17,10 @@ const photo = async (look, size) => { let c; while (!(c = j.still(look, size))) 
   const g = c.getContext('2d', { willReadFrequently: true }), m = size >> 1; while (!g.getImageData(m, m, 1, 1).data[3]) await wait(20)
   return c }
 await wait(500)
-if (!location.search) for (const [i, [, look]] of wall.entries()) await save(`wall/${i}.webp`, await photo(decode(look), 380), 'image/webp', 0.86)
+const only = location.search.slice(1)
+if (!only) for (const [i, [, look]] of wall.entries()) await save(`wall/${i}.webp`, await photo(decode(look), 380), 'image/webp', 0.86)
 j.set({ background: day.page, dark: false }); await wait(300)
+if (!only) {
 await save('icon.png', await photo({ color: '#ff2f5b' }, 96), 'image/png')
 const sheet = (w, h) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d'); g.fillStyle = day.page; g.fillRect(0, 0, w, h); return [c, g] }
 { const [c, g] = sheet(180, 180); g.drawImage(await photo({ color: '#ff2f5b' }, 300), 14, 12, 152, 152); await save('apple-icon.png', c, 'image/png') }
@@ -25,5 +29,12 @@ const sheet = (w, h) => { const c = Object.assign(document.createElement('canvas
   g.font = `${S}px 'Bagel Fat One'`; g.fillText('jelly', x, base); g.font = `${S * 0.165}px 'Bagel Fat One'`; g.fillText('Put a little', x + S * 0.88, 148); g.font = `${S * 0.125}px 'Bagel Fat One'`; g.fillText('on your website.', x + S * 0.285, base + 65)
   const w = 330; g.drawImage(await photo({ color: '#ff2f5b' }, 800), x + S * 0.518 - w / 2, base - S * 0.531 - w * 0.905, w, w); await save('share.jpg', c, 'image/jpeg', 0.88)
 }
-j.destroy(); say.textContent = 'Done'
+}
+if (!only || only === 'play') for (const [name, { svg, puff, face }] of Object.entries(CANDY)) {
+  const image = new Image(); image.src = 'data:image/svg+xml,' + encodeURIComponent(svg); await image.decode()
+  const c = Object.assign(document.createElement('canvas'), { width: 1000, height: 1000 }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0, 1000, 1000)
+  const { solid, thin, ...look } = readLogo(g.getImageData(0, 0, 1000, 1000), false, 1)
+  await save(`play/${name}.webp`, await photo({ shape: 'logo', ...look, puff, clear: 0.6, face: face ? 'on' : 'off', ...face }, face ? 420 : 300), 'image/webp', 0.88)
+}
+j.destroy(); say.textContent = 'Done'; window.done = true
 </script>

@@ -1,0 +1,11 @@
+{
+  "name": "Jelly playground",
+  "short_name": "Jelly",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#ffcf96",
+  "theme_color": "#ffcf96",
+  "icons": [{ "src": "../apple-icon.png", "sizes": "180x180", "type": "image/png" }]
+}
