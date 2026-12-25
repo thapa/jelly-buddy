@@ -4,7 +4,8 @@
 import { Renderer, FLOOR, shapeData, prepareShape, shapeReady } from './renderer.js'
 import { Lattice } from './lattice.js'
 import { gradient } from './shapes.js'
-import { FIELDS, START } from './character.js'
+import { FIELDS, START, shapeId } from './character.js'
+import { isLogo } from './logo.js'
 
 const { sin, cos, min, max, abs, sqrt, hypot, exp, tanh, PI } = Math
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x))
@@ -58,6 +59,9 @@ const dress = (e, o, squash = 1) => {
 const kinds = o => [FIELDS.eyes.choices.indexOf(o.eyes), FIELDS.mouth.choices.indexOf(o.mouth)]
 const blendOf = (a, b, t) => a.map((c, i) => mix(sqrt(c), sqrt(b[i]), t) ** 2)
 
+// Two versions of one logo?
+const same = (a, b) => isLogo(a) && isLogo(b) && a.slice(9) === b.slice(9)
+
 export const DEFAULTS = {
   ...START, background: '#ffe9ed', dark: false, shift: [0, 0], room: [1, 1], // room: the share of the canvas it may fill
   above: 0, // extra canvas above the usual view, as a share of it, for leaping into
@@ -96,7 +100,6 @@ export class Jelly {
   }
 
   set(o, now) {
-    const before = this.opt.shape
     Object.assign(this.opt, o)
     if (o.color) this.colorTo = hexToLinear(this.opt.color)
     this.colorBTo = hexToLinear(this.opt.color2 || this.opt.color)
@@ -104,10 +107,21 @@ export class Jelly {
     if (o.background) this.bgTo = hexToLinear(o.background)
     if ('dark' in o) this.darkTo = o.dark ? 1 : 0
     if (now) { this.color = [...this.colorTo]; this.colorB = [...this.colorBTo]; this.dims = [...this.dimsTo]; this.bg = [...this.bgTo]; this.dark = this.darkTo }
-    const name = this.opt.shape
-    if (now) this.become(name)
-    else if (o.shape && o.shape !== before) prepareShape(name) ? this.become(name) : shapeReady(name).then(() => { if (this.opt.shape === name && this.shape !== name) this.become(name) })
+    const id = shapeId(this.opt)
+    if (now) this.become(this.wanted = id)
+    else if (id !== this.wanted) this.ask(this.wanted = id)
     return this
+  }
+  ask(id) {
+    if (this.shape === id) return
+    // Dragging a slider asks for many versions of a logo: one at a time, and always the latest next.
+    if (isLogo(id)) { if (this.busy) return; this.busy = !prepareShape(id) }
+    if (prepareShape(id)) return this.become(id)
+    shapeReady(id).then(() => {
+      if (isLogo(id)) this.busy = false
+      if (this.wanted === id) { if (this.shape !== id) this.become(id) }
+      else if (isLogo(id)) { if (same(id, this.wanted) && same(id, this.shape)) this.become(id); this.ask(this.wanted) }
+    })
   }
   // Pictures for buttons are made between frames, never all at once.
   work(frame = 16) {
@@ -118,17 +132,18 @@ export class Jelly {
   }
 
   become(name) {
-    const d = this.data = shapeData(name); this.shape = name
+    const d = this.data = shapeData(name), again = this.shape && same(this.shape, name); this.shape = name
     this.release(true)
     this.body.use(d.lattice)
     this.height = d.fine.top - d.fine.bottom
     this.skin = new Float32Array(d.coarse.count * 3)
     // Where the badge and the sleep bubble attach.
     const surface = dir => { let a = 0, b = 2.4; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; d.f(...dir.map(c => c * m)) < 0 ? a = m : b = m } return dir.map(c => c * a) }
-    this.badge = surface(unit([0.66, 0.72, 0.3]))
+    this.badge = d.badge || surface(unit([0.66, 0.72, 0.3]))
     const f = d.face, x = f.x + 0.07 * f.scale, y = f.y - 0.17 * f.scale
     let a = 0, b = 2; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; d.f(x, y, m) < 0 ? a = m : b = m }
     this.nose = [x, y, a]
+    if (again) return
     // It arrives by dropping in.
     if (this.calm) { this.at[1] = 0; this.v[1] = 0 } else if (!this.entrance) { this.grow = 0.8; this.growV = 5 } else { this.at[1] = 1.15; this.v[1] = -1.2; this.s = 1.12; this.sV = 0; this.grow = 0.72; this.growV = 4 }
   }
@@ -448,7 +463,7 @@ export class Jelly {
     for (const q of [parts.eyeL, parts.eyeR]) { q[1] = mix(q[1], 0.016, shut); q[3] -= 0.012 * shut }
     const vp = this.matrix(cam, shift, zoom), lamps = this.lights()
     return {
-      shape: this.shape, fieldData: () => this.body.texture(), fieldAt: this.body.version, ...this.reach(vp, lamps.sun), ground: this.ground, pose: [this.s, ...this.lean, this.scale()], yaw: this.yaw, off: this.at, touch: this.touch, touchBy: this.touchBy,
+      shape: this.shape, art: o, fieldData: () => this.body.texture(), fieldAt: this.body.version, ...this.reach(vp, lamps.sun), ground: this.ground, pose: [this.s, ...this.lean, this.scale()], yaw: this.yaw, off: this.at, touch: this.touch, touchBy: this.touchBy,
       bottom: this.data.fine.bottom, height: this.height, vp, cam: cam.eye, ...lamps,
       dims: this.dims, kinds: kinds(o), ...parts, face: this.faceOf(this.data, o, this.gaze), faceFx: [e[12] * o.blush, shut, ...this.gaze],
       foot: [this.data.foot[0] / sqrt(this.s) * this.scale() * this.dims[0], this.data.foot[1] / sqrt(this.s) * this.scale() * this.dims[2], this.at[1], 0.8],
@@ -457,7 +472,8 @@ export class Jelly {
   }
   faceOf(d, o, gaze = [0, 0]) {
     const f = d.face, k = o.faceSize
-    return [f.x + gaze[0] * 0.1 / o.wide, f.y + (o.faceY + gaze[1] * 0.085) / o.tall, f.eye * o.eyeGap * (0.35 + 0.65 * k) * (0.5 + 0.5 * o.wide), f.scale * k]
+    if (o.face === 'off') return [0, 99, 0.1, 1]
+    return [f.x + (o.faceX + gaze[0] * 0.1 * min(1, f.scale + 0.2)) / o.wide, f.y + (o.faceY + gaze[1] * 0.085 * min(1, f.scale + 0.2)) / o.tall, f.eye * o.eyeGap * (0.35 + 0.65 * k) * (0.5 + 0.5 * o.wide), f.scale * k]
   }
   balls() {
     const out = [], x = this.extra, t = this.time, k = this.scale(), top = this.place([0, this.data.fine.top, 0])
@@ -482,8 +498,10 @@ export class Jelly {
   // on the returned canvas a moment later.
   still(change = {}, size = 150, close = false, into) {
     const o = { ...this.opt, ...change }, mood = MOODS[change.mood] || MOODS.idle
-    if (!prepareShape(o.shape) || !this.r.ready()) return null
-    const d = shapeData(o.shape), keep = [this.elev, this.rect]
+    // Close up, a logo's face can be anywhere and any size, so a gumdrop stands in.
+    if (close) { o.face = 'on'; if (o.shape === 'logo') { o.shape = 'gumdrop'; o.faceX = o.faceY = 0; o.faceSize = 1 } }
+    const id = shapeId(o); if (!prepareShape(id) || !this.r.ready()) return null
+    const d = shapeData(id), keep = [this.elev, this.rect]
     this.elev = close ? 0.02 : 0.12
     const cam = this.camera(1), c = hexToLinear(o.color), c2 = hexToLinear(o.color2 || o.color), face = this.faceOf(d, o)
     // Close up, the face sits in the middle of the picture.
@@ -491,7 +509,7 @@ export class Jelly {
     const up = ((close ? 1.07 - (face[1] - d.fine.bottom) * o.tall : 1.02 - tall / 2) / half) * zoom
     const out = into || document.createElement('canvas'); if (out.width !== size || out.height !== size) out.width = out.height = size
     this.r.photo({
-      shape: o.shape, fieldData: none, fieldAt: -1, pose: [1, 0, 0, 1], yaw: 0, touch: [0, 0, 0, 1], touchBy: [0, 0, 0], off: [0, 0, 0], bottom: d.fine.bottom, height: d.fine.top - d.fine.bottom,
+      shape: id, art: o, fieldData: none, fieldAt: -1, pose: [1, 0, 0, 1], yaw: 0, touch: [0, 0, 0, 1], touchBy: [0, 0, 0], off: [0, 0, 0], bottom: d.fine.bottom, height: d.fine.top - d.fine.bottom,
       dims: [o.wide, o.tall, o.deep], kinds: kinds(o), vp: this.matrix(cam, [0, up], zoom), cam: cam.eye, ...this.lights(), face, ...dress(flat(mood), o), faceFx: [o.blush * mood.cheeks, 0, 0, 0],
       foot: [1, 1, 0, 0], color: c, colorB: c2, floorColor: c, blend: o.blend, fill: close ? 'none' : o.fill, amount: o.amount, bg: this.bgTo, dark: this.darkTo, clear: o.clear, gloss: o.gloss, bubbles: 0, floor: false, balls: [],
     }, size, out)

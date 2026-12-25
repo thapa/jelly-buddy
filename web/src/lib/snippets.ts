@@ -1,5 +1,5 @@
 // The code shown on the site. test/snippets.html runs every one of these for real.
-import { FIELDS, HOME, SRC, encode, type Character } from './engine'
+import { FIELDS, HOME, SHAPE_NAMES, SRC, encode, type Character } from './engine'
 
 type Say = (j: Character) => string
 
@@ -178,10 +178,11 @@ export default function Page() {
 ]
 const list = (k: keyof Character) => [...new Set(FIELDS[k].choices)].join(', ')
 export const options: [string, string, string][] = [
-  ['shape', 'The body', list('shape')], ['color', 'Any CSS color', '#1fa2ff, tomato'],
+  ['shape', 'The body', Object.keys(SHAPE_NAMES).filter(s => s !== 'logo').join(', ')], ['color', 'Any CSS color', '#1fa2ff, tomato'],
   ['color2', 'A second color to blend in', '#9448ff, gold'], ['fill', 'What floats inside', list('fill')],
   ['eyes', 'Eye style', list('eyes')], ['mouth', 'Mouth style', list('mouth')], ['nature', 'How it treats the mouse', list('nature')],
-  ['mood', 'How it feels', 'idle, happy, wink, surprised, thinking, notify, shy, asleep, sad'], ['size', 'How much of its box it fills', '0.4 to 1.4'],
+  ['face', 'With a face or without', 'on, off'], ['mood', 'How it feels', 'idle, happy, wink, surprised, thinking, notify, shy, asleep, sad'], ['size', 'How much of its box it fills', '0.4 to 1.4'],
   ['tall, wide, deep', 'Stretch the body', '0.75 to 1.25'], ['softness', 'Firm or squishy', '0 to 1'], ['wobble', 'How long it jiggles', '0 to 1'],
+  ['character', 'All of it in one piece, as Get code writes it. Your own logo travels this way', 'shape=star&color=ffc91f'],
   ['see-through', 'Milky or clear', '0 to 1'], ['shine', 'Matte or wet', '0 to 1.4'], ['bubbles', 'Air bubbles inside', '0 to 1'], ['light', 'Where the light comes from, in degrees', '-180 to 180'],
 ]

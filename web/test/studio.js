@@ -8,7 +8,7 @@ window.testStudio = async () => {
     const page = all('[role=tabpanel]').find(p => !p.hidden)
     // Every tile
     for (const b of all('button[aria-pressed]', page)) { b.click(); await wait(40); count++; ok(name + ' tile', b.getAttribute('aria-pressed') === 'true', b.getAttribute('aria-label') || b.textContent) }
-    for (const sw of all('[role=switch]', page)) { const before = sw.getAttribute('aria-checked'); sw.click(); await wait(80); ok('switch', sw.getAttribute('aria-checked') !== before); count++ }
+    for (const sw of all('[role=switch]', page)) { const before = sw.getAttribute('aria-checked'); sw.click(); await wait(80); ok('switch', sw.getAttribute('aria-checked') !== before); count++; if (sw.ariaLabel === 'Face') { sw.click(); await wait(80) } } // back on, for the sliders below
     // Every slider, with the keyboard
     for (const s of all('[role=slider], input[type=range]', page)) {
       const value = () => s.getAttribute('aria-valuenow') ?? s.value, before = value(), h = hash(); s.focus(); s.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await settle()

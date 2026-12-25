@@ -4,9 +4,10 @@
 import { useSyncExternalStore } from 'react'
 import { START, decode, encode, surprise, type Character, type Jelly } from '@/lib/engine'
 import { tokens, wrapper } from '@/lib/flavour'
+import type { Art } from '@/lib/logo'
 
-type State = { now: Character; undo: boolean; redo: boolean; dark: boolean; mood: string; tab: string; stage: 'loading' | 'ready' | 'failed'; problem: string }
-let state: State = { now: START, undo: false, redo: false, dark: false, mood: 'idle', tab: 'shape', stage: 'loading', problem: '' }
+type State = { now: Character; undo: boolean; redo: boolean; dark: boolean; mood: string; tab: string; stage: 'loading' | 'ready' | 'failed'; problem: string; reading: boolean }
+let state: State = { now: START, undo: false, redo: false, dark: false, mood: 'idle', tab: 'shape', stage: 'loading', problem: '', reading: false }
 const listeners = new Set<() => void>(), first = state
 const put = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach(f => f()) }
 const listen = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
@@ -24,6 +25,10 @@ const paint = () => {
 const remember = () => { clearTimeout(saving); saving = setTimeout(() => { try { history.replaceState(null, '', '#' + encode(state.now)) } catch {} }, 300) }
 const show = (now: Character) => { put({ now, undo: at > 0, redo: at < past.length - 1 }); paint(); remember() }
 
+const FACE = ['face', 'faceSize', 'faceX', 'faceY'] as const, faceOf = (c: Character) => Object.fromEntries(FACE.map(k => [k, c[k]])) as Partial<Character>
+// Logos opened since the page did, by their outline, and how the last one wore its face.
+const arts = new Map<string, Art>(); let worn: Partial<Character> = {}
+
 export const studio = {
   get jelly() { return jelly },
   get now() { return state.now },
@@ -37,6 +42,25 @@ export const studio = {
       if (past.length > 200) { past.shift(); at-- }
     }
     lastKey = key; lastTime = performance.now(); show(now)
+  },
+  // A logo's face sits elsewhere than on the other bodies, so each keeps its own.
+  shape(name: string) {
+    const was = state.now, off = was.shape === 'logo'; if (off) worn = faceOf(was)
+    this.change({ shape: name, ...(name === 'logo' ? worn : off ? faceOf(START) : {}) })
+  },
+  /** What is known about the logo on the table. Nothing, if it came with a link. */
+  art: (logo: string) => arts.get(logo),
+  /** Reads a logo file, or the open one again. Returns what to tell the visitor if that does not work. */
+  async logo(file: File | null, keep = false): Promise<string> {
+    if (state.reading) return ''
+    put({ reading: true })
+    try {
+      const { openPicture, readPicture } = await import('@/lib/logo'), old = arts.get(state.now.logo)
+      const image = file ? await openPicture(file) : old?.image; if (!image) return ''
+      const art = await readPicture(image, keep); if (!art) return 'There is no clear logo in that picture. Try a simpler one, or an SVG.'
+      arts.set(art.look.logo!, art); this.change(art.look); this.tab('shape'); if (state.mood !== 'idle') this.mood('idle')
+      return ''
+    } catch (e) { console.warn(e); return 'That file could not be opened. Try an SVG, PNG or JPG.' } finally { put({ reading: false }) }
   },
   step(by: number) { if (!past[at + by]) return; at += by; lastKey = ''; show(past[at]); this.jolt(1) },
   jolt(power = 1.4) { if (jelly) jelly.sV -= power },

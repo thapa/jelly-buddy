@@ -9,19 +9,21 @@ import * as embedCode from '../../../src/embed-code.js'
 import { SHAPES as shapes } from '../../../src/shapes.js'
 
 export type Character = {
-  shape: string; tall: number; wide: number; deep: number; size: number
+  shape: string; logo: string; inks: string; puff: number; tall: number; wide: number; deep: number; size: number
   color: string; color2: string; blend: number; fill: string; amount: number
-  eyes: string; mouth: string; faceSize: number; faceY: number; eyeGap: number; blush: number
+  eyes: string; mouth: string; face: string; faceSize: number; faceX: number; faceY: number; eyeGap: number; blush: number
   softness: number; wobble: number; clear: number; gloss: number; bubbles: number; light: number; nature: string
 }
-export type Field = { start: string | number; lo?: number; hi?: number; choices?: string[]; color?: boolean }
+export type Field = { start: string | number; lo?: number; hi?: number; choices?: string[]; color?: boolean; ok?: RegExp }
 
 export const FIELDS = character.FIELDS as Record<keyof Character, Field>
 export const START = character.START as Character
 export const encode = character.encode as (c: Partial<Character>) => string
 export const decode = character.decode as (text: string) => Character
 export const surprise = character.surprise as (now?: Character) => Character
-export const SHAPE_NAMES = Object.fromEntries(Object.entries(shapes as Record<string, { label: string }>).map(([k, s]) => [k, s.label]))
+export const SHAPE_NAMES: Record<string, string> = { ...Object.fromEntries(Object.entries(shapes as Record<string, { label: string }>).map(([k, s]) => [k, s.label])), logo: 'Logo' }
+/** Where a logo's face starts out. */
+export const LOGO_FACE = { faceSize: 1, faceX: 0, faceY: 0 }
 export const HOME = embedCode.HOME as string
 export const SRC = embedCode.SRC as string
 
@@ -38,7 +40,7 @@ export type Jelly = {
 export async function makeJelly(canvas: HTMLCanvasElement, options: Partial<Character> & Record<string, unknown>): Promise<Jelly> {
   // @ts-ignore plain JavaScript
   const [{ Jelly }, { shapeReady }] = await Promise.all([import('../../../src/jelly.js'), import('../../../src/shape-data.js')]) as any[]
-  await shapeReady(options.shape || 'gumdrop')
+  await shapeReady(character.shapeId({ ...START, ...options }))
   return new Jelly(canvas, options)
 }
 
@@ -52,6 +54,13 @@ export async function makeBuddy(host: HTMLElement, options: Record<string, unkno
   // @ts-ignore plain JavaScript
   const { mount } = await import('../../../embed/src/index.js') as any
   return mount(host, options)
+}
+/** The finished body of a character, worked out in the background. */
+export async function bodyOf(look: Partial<Character>): Promise<{ face: { roomy?: boolean } }> {
+  const id = character.shapeId({ ...START, ...look })
+  // @ts-ignore plain JavaScript
+  const { shapeReady, shapeData } = await import('../../../src/shape-data.js') as any
+  await shapeReady(id); return shapeData(id)
 }
 export const prepare = async (names: string[]) => {
   // @ts-ignore plain JavaScript

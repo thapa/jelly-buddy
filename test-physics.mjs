@@ -1,13 +1,26 @@
 // Checks the soft body on its own: no blow-ups, a sane jiggle, sides that bulge.
 import { SHAPES, buildMeshes } from './src/shapes.js'
 import { Lattice } from './src/lattice.js'
+import { cushion, logoSteps, packLogo } from './src/logo.js'
 let bad = 0
 const check = (ok, text) => { console.log((ok ? 'ok   ' : 'FAIL ') + text); if (!ok) bad++ }
 const only = process.argv[2]
-for (const [name, s] of Object.entries(SHAPES)) {
+// A few logos too: a hole, separate parts, thin lines, a wide word.
+const round = (x, y, r, n = 28) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(i / n * 6.2832), y + r * Math.sin(i / n * 6.2832)]), box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+const LOGOS = {
+  'logo-ring': [[round(0, 0, 0.95), round(0, 0, 0.5)]], 'logo-parts': [[round(-0.5, 0.5, 0.42), box(0.1, 0.1, 0.8, 0.8), box(-0.9, -0.9, 0.8, 0.8), round(0.5, -0.5, 0.42)], [round(-0.5, 0.5, 0.42)]],
+  'logo-thin': [[round(0, 0, 0.95), round(0, 0, 0.9), box(-0.5, -0.03, 1, 0.06)]], 'logo-word': [[box(-1.1, -0.2, 0.5, 0.4), box(-0.5, -0.2, 0.4, 0.4), box(0, -0.2, 0.5, 0.4), box(0.6, -0.2, 0.5, 0.4)]],
+}
+const all = { ...SHAPES }
+for (const [name, layers] of Object.entries(LOGOS)) {
+  if (only && name !== only) continue
+  const steps = logoSteps('logo:0.40:' + packLogo(layers)); let r; do r = steps.next(); while (!r.done)
+  all[name] = { ...r.value.logo, f: cushion(r.value.logo.U, r.value.logo.top), made: r.value }
+}
+for (const [name, s] of Object.entries(all)) {
   if (only && name !== only) continue
   let t = performance.now()
-  const m = buildMeshes(s.f).fine
+  const m = (s.made || buildMeshes(s.f)).fine
   const L = new Lattice(); L.build(s, m.bottom, m.top)
   console.log(`\n${name}: y ${m.bottom.toFixed(2)}..${m.top.toFixed(2)}, ${L.nodes.length} points, ${L.ea.length} springs, built in ${(performance.now() - t).toFixed(0)} ms`)
   let worst = 0

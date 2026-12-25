@@ -1,6 +1,7 @@
 import { sphereMesh } from './shapes.js'
 import { shapeData, prepareShape, shapeReady } from './shape-data.js'
 import { N } from './lattice.js'
+import { isLogo, paintLogo } from './logo.js'
 import * as S from './shaders.js'
 
 const FLOOR = -1
@@ -53,7 +54,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_3D, this.field)
     gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA32F, N, N, N)
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.NEAREST)
-    this.shapes = {}
+    this.shapes = {}; this.paints = {}
     this.empty = gl.createVertexArray()
     this.sphere = this.makeSphere()
     this.shadeTex = this.target(256, 256, gl.RGBA16F, true)
@@ -73,7 +74,7 @@ export class Renderer {
 
   buffer(data, usage) {
     const gl = this.gl, b = gl.createBuffer()
-    gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage ?? gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage ?? gl.STATIC_DRAW); this.made?.push(b)
     return b
   }
   attrib(buf, loc, size, stride = 0, offset = 0, div = 0) {
@@ -84,7 +85,7 @@ export class Renderer {
   }
   index(data) {
     const gl = this.gl, b = gl.createBuffer()
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW); this.made?.push(b)
   }
   makeSphere() {
     const gl = this.gl, big = sphereMesh(4), small = sphereMesh(2)
@@ -98,7 +99,8 @@ export class Renderer {
   shape(name) {
     if (this.shapes[name]) return this.shapes[name]
     const gl = this.gl, d = shapeData(name), m = d.fine
-    const pos = this.buffer(m.pos), nrm = this.buffer(m.nrm), out = this.buffer(m.count * 24, gl.DYNAMIC_COPY)
+    if (isLogo(name)) this.tidy(name)
+    const first = this.made = [], pos = this.buffer(m.pos), nrm = this.buffer(m.nrm), out = this.buffer(m.count * 24, gl.DYNAMIC_COPY)
     const src = gl.createVertexArray(); gl.bindVertexArray(src)
     this.attrib(pos, 0, 3); this.attrib(nrm, 1, 3)
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao)
@@ -113,7 +115,22 @@ export class Renderer {
       bits[k] = { vao: a, n: idx.length, count: b.count }
     }
     gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null)
-    return this.shapes[name] = { bits, src, vao, out, bub, count: m.count, n: m.idx.length, bubbles: d.bubbles.length / 4 }
+    this.made = null
+    return this.shapes[name] = { made: first, dense: d.dense || 1, bits, src, vao, out, bub, count: m.count, n: m.idx.length, bubbles: d.bubbles.length / 4 }
+  }
+  // Every step of a logo's thickness is a body of its own, so only the last few are kept.
+  tidy() {
+    const gl = this.gl, old = Object.keys(this.shapes).filter(isLogo)
+    for (const k of old.slice(0, -3)) { const s = this.shapes[k]; s.made.forEach(b => gl.deleteBuffer(b)); for (const v of [s.src, s.vao, s.bub, s.bits.glitter.vao, s.bits.sprinkles.vao]) gl.deleteVertexArray(v); delete this.shapes[k] }
+  }
+  // The colours of a logo besides its main one, as a picture laid over the body.
+  paint(id, inks) {
+    const logo = id.slice(10), key = inks + logo; if (key in this.paints) return this.paints[key]
+    const gl = this.gl, old = Object.keys(this.paints); if (old.length > 3) { gl.deleteTexture(this.paints[old[0]]); delete this.paints[old[0]] }
+    const pic = paintLogo(logo, inks); if (!pic) return this.paints[key] = null
+    const t = this.target(pic.width, pic.height, gl.RGBA8)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, pic.width, pic.height, gl.RGBA, gl.UNSIGNED_BYTE, pic); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    return this.paints[key] = t
   }
   target(w, h, format, mips) {
     const gl = this.gl, t = gl.createTexture()
@@ -295,7 +312,8 @@ export class Renderer {
       gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.CULL_FACE); bind(6, this.softTex)
     }
 
-    const colour = u => { gl.uniform3fv(u.uColor, s.color); gl.uniform3fv(u.uColorB, s.colorB); gl.uniform3f(u.uBlend, s.bottom, s.height, s.blend); gl.uniform3fv(u.uBg, s.bg); gl.uniform1f(u.uDark, s.dark); gl.uniform1f(u.uClear, s.clear) }
+    let art = null; if (isLogo(s.shape)) { gl.activeTexture(gl.TEXTURE7); art = this.paint(s.shape, s.art.inks); gl.bindTexture(gl.TEXTURE_2D, art) }
+    const colour = u => { gl.uniform1i(u.uPaint, 7); gl.uniform2f(u.uLogo, art ? 1 : isLogo(s.shape) ? 0.3 : 0, m.dense); gl.uniform3fv(u.uColor, s.color); gl.uniform3fv(u.uColorB, s.colorB); gl.uniform3f(u.uBlend, s.bottom, s.height, s.blend); gl.uniform3fv(u.uBg, s.bg); gl.uniform1f(u.uDark, s.dark); gl.uniform1f(u.uClear, s.clear) }
     const mixed = m.bits[s.fill], pieces = mixed ? Math.round(mixed.count * s.amount) : 0
     if (pieces) {
       const B = P.bit; this.bitTarget(out)

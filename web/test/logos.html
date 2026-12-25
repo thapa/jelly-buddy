@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><title>Logos</title>
+<!-- node test/server.mjs, then http://localhost:4194/web/test/logos.html : reads made-up logos of every kind and checks what comes out. -->
+<style>body{margin:0;background:#fecd91;font:12px system-ui}#c{position:fixed;width:300px;height:300px;opacity:0;pointer-events:none}#grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:10px}#grid div{background:#fff4e7;border-radius:12px;padding:6px;position:relative}#grid img,#grid svg{position:absolute;left:6px;top:6px;width:44px;height:44px;object-fit:contain}#grid canvas{width:100%;display:block}#grid p{margin:0;text-align:center}</style>
+<canvas id="c"></canvas><div id="grid"></div>
+<script type="module">
+import { Jelly } from '../../src/jelly.js'
+import { readLogo } from '../../src/read-logo.js'
+import { curve, unpackLogo } from '../../src/logo.js'
+import { shapeId, shapeReady, START } from './engine-bits.js'
+const S = (body, vb = '0 0 100 100') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="600" height="${600 * vb.split(' ')[3] / vb.split(' ')[2]}">${body}</svg>`
+const petals = '<circle cx="29" cy="29" r="22" fill="#ff3b5c"/><rect x="54" y="7" width="40" height="44" rx="12" fill="#ffb703"/><rect x="7" y="54" width="44" height="40" rx="12" fill="#3a86ff"/><circle cx="74" cy="74" r="21" fill="#2ec27e"/>'
+const bolt = '<path fill="#ff5a1f" d="M58 4 L18 56 H46 L38 96 L82 40 H54 Z"/>', shield = '<path fill="#5b2be0" d="M50 4 L90 18 V50 C90 74 72 88 50 97 C28 88 10 74 10 50 V18 Z"/><path fill="none" stroke="#ffd43b" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" d="M31 50 L45 64 L70 35"/>'
+const word = (t, c, f = 'Arial Rounded MT Bold, Arial Black, Arial') => S(`<text x="150" y="82" font-size="92" font-family="${f}" font-weight="900" text-anchor="middle" fill="${c}">${t}</text>`, '0 0 300 110')
+// name: [picture, how many extra colours, options]
+const LOGOS = {
+  bolt: [S(bolt), 0], letter: [S('<text x="50" y="84" font-size="104" font-family="Arial Black, Arial" font-weight="900" text-anchor="middle" fill="#2563ff">B</text>'), 0],
+  ring: [S('<path fill="none" stroke="#12b886" stroke-width="17" stroke-linecap="round" d="M78 26 A37 37 0 1 0 87 50 M87 50 H54"/>'), 0],
+  petals: [S(petals), 3], shield: [S(shield), 1], word: [word('momo', '#e6006e'), 0],
+  square: [S('<rect x="8" y="8" width="84" height="84" fill="#0a84ff"/>'), 0], triangle: [S('<path d="M50 8 L94 88 H6 Z" fill="#111"/>'), 0],
+  'white bg png': [S(`<rect width="100" height="100" fill="#fff"/>${shield}`), 1, { solid: true }], 'jpeg': [S(`<rect width="100" height="100" fill="#fff"/>${petals}`), 3, { solid: true, type: 'image/jpeg', q: 0.6 }],
+  'app icon': [S('<rect width="100" height="100" rx="23" fill="#7c3aed"/><path d="M30 70 V34 L50 56 L70 34 V70" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>'), 1],
+  'tile kept': [S('<rect width="100" height="100" fill="#0f766e"/><circle cx="50" cy="50" r="26" fill="#fde68a"/>'), 1, { solid: true, keep: true }],
+  'poor jpeg': [S('<rect width="100" height="100" fill="#fff"/><circle cx="50" cy="50" r="44" fill="#e11d48"/>'), 0, { solid: true, type: 'image/jpeg', q: 0.5, small: 90 }],
+  'fine text': [S('<circle cx="50" cy="50" r="46" fill="#14532d"/><circle cx="50" cy="50" r="38" fill="none" stroke="#fef3c7" stroke-width="1.6"/><text x="50" y="58" font-size="23" font-family="Georgia" text-anchor="middle" fill="#fef3c7">Tea Co</text>'), 1],
+  gradient: [S('<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7b2ff7"/><stop offset="1" stop-color="#ff7a18"/></linearGradient></defs><rect x="6" y="6" width="88" height="88" rx="26" fill="url(#g)"/><circle cx="50" cy="50" r="21" fill="none" stroke="#fff" stroke-width="10"/>'), 1, { blend: true }],
+  black: [S('<path fill="#0b0b0c" d="M50 6 C74 6 92 24 92 48 C92 74 70 94 50 94 C30 94 8 74 8 48 C8 24 26 6 50 6 Z M50 34 A15 15 0 1 0 50 64 A15 15 0 1 0 50 34 Z" fill-rule="evenodd"/>'), 0],
+  white: [S('<path fill="#ffffff" d="M50 8 L62 38 L94 40 L69 60 L78 92 L50 74 L22 92 L31 60 L6 40 L38 38 Z"/>'), 0],
+  swoosh: [S('<path fill="#f43f5e" d="M4 62 C30 90 70 60 97 14 C70 44 40 58 22 50 C12 46 14 34 22 24 C6 34 -2 52 4 62 Z"/>'), 0],
+  thin: [S('<g fill="none" stroke="#111" stroke-width="2.6"><circle cx="50" cy="50" r="42"/><path d="M22 66 L42 34 L54 54 L62 42 L78 66 Z"/></g>'), 0, { thin: true }],
+  tagline: [S('<path fill="#0a7d5a" d="M30 8 C60 8 70 30 70 50 C40 50 30 30 30 8Z"/><text x="50" y="76" font-size="21" font-family="Georgia" text-anchor="middle" fill="#0a7d5a">Greenleaf</text><text x="50" y="90" font-size="7" font-family="Georgia" text-anchor="middle" fill="#0a7d5a">organic food since 1998</text>'), 0, { thin: true, loose: true }],
+}
+const only = new URLSearchParams(location.search).get('only'), load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src })
+const info = window.info = {}, bad = window.bad = [], ok = (n, yes, more) => { if (!yes) bad.push(n + ': ' + more) }
+const j = window.j = new Jelly(document.getElementById('c'), { background: '#fff4e7' }), grid = document.getElementById('grid')
+while (!j.r.ready()) await new Promise(r => setTimeout(r, 50))
+window.looks = {}
+for (const [name, [svg, inks, o = {}]] of Object.entries(LOGOS)) {
+  if (only && only !== name) continue
+  let img = await load('data:image/svg+xml,' + encodeURIComponent(svg)), c = document.createElement('canvas'); const k = 560 / Math.max(img.width, img.height), m = 0
+  c.width = Math.round(img.width * k) + 2 * m; c.height = Math.round(img.height * k) + 2 * m; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, m, m, c.width - 2 * m, c.height - 2 * m)
+  if (o.type) { const s = document.createElement('canvas'), f = (o.small || c.width) / c.width; s.width = c.width * f; s.height = c.height * f; s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); img = await load(s.toDataURL(o.type, o.q)); g.drawImage(img, 0, 0, c.width, c.height) }
+  const px = g.getImageData(0, 0, c.width, c.height), t = performance.now(), r = readLogo(px, o.keep, o.small ? c.width / o.small : 1), read = Math.round(performance.now() - t)
+  if (!r) { ok(name, false, 'not read'); continue }
+  const look = looks[name] = { ...START, shape: 'logo', logo: r.logo, inks: r.inks, puff: r.puff, color: r.color, color2: r.color2, face: 'on', fill: 'none' }, t2 = performance.now(); await shapeReady(shapeId(look)); const make = Math.round(performance.now() - t2)
+  // Laid over each other, picture and outline have to be nearly the same.
+  const layers = unpackLogo(r.logo), all = layers[0].flat(), X = all.map(p => p[0]), Y = all.map(p => p[1]), a = document.createElement('canvas'); a.width = c.width; a.height = c.height
+  const h = a.getContext('2d', { willReadFrequently: true }), bg = [px.data[0], px.data[1], px.data[2]], inside = i => (o.solid && !o.keep ? Math.hypot(px.data[i] - bg[0], px.data[i + 1] - bg[1], px.data[i + 2] - bg[2]) > 44 : px.data[i + 3] > 127)
+  let x0 = 1e9, x1 = 0, y0 = 1e9, y1 = 0; for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (inside((y * c.width + x) * 4)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1) }
+  const L = Math.min(...X), T = Math.max(...Y), sx = (x1 - x0) / (Math.max(...X) - L), sy = (y1 - y0) / (T - Math.min(...Y))
+  h.beginPath(); for (const ring of layers[0]) { curve(ring).forEach(([x, y], i) => h[i ? 'lineTo' : 'moveTo'](x0 + (x - L) * sx, y0 + (T - y) * sy)); h.closePath() } h.fill('evenodd')
+  const q = h.getImageData(0, 0, c.width, c.height).data; let both = 0, any = 0; for (let i = 0; i < q.length; i += 4) { const u = inside(i), v = q[i + 3] > 127; if (u && v) both++; if (u || v) any++ }
+  const still = document.createElement('canvas'); j.still(look, 420, false, still); const d = document.createElement('div'), pic = new Image(), p = document.createElement('p'); pic.src = c.toDataURL(); p.textContent = name; d.append(pic, still, p); grid.append(d)
+  const { shapeData } = await import('../../src/shape-data.js'), body = shapeData(shapeId(look))
+  info[name] = { match: +(both / any).toFixed(3), link: r.logo.length, inks: r.inks, color: r.color + (r.color2 && '>' + r.color2), read, make, face: +body.face.scale.toFixed(2) + (body.face.roomy ? '' : ' small'), skin: body.fine.count, thin: r.thin, puff: r.puff }
+  ok(name, both / any > (o.loose ? 0.8 : o.thin ? 0.86 : 0.975), 'match ' + both / any); ok(name, (r.inks ? r.inks.split('-').length : 0) === inks, 'extra colours ' + r.inks); ok(name, !!r.solid === !!o.solid, 'solid ' + r.solid); ok(name, r.thin === !!o.thin, 'thin ' + r.thin); ok(name, !!r.color2 === !!o.blend, 'blend ' + r.color2); ok(name, r.logo.length <= 4200, 'long')
+  await new Promise(r => setTimeout(r, 30))
+}
+window.done = true
+</script>

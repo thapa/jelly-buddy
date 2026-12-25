@@ -3,6 +3,8 @@
 import { Buddy, FILL, ABOVE, backdropOf, brightness, clamp, hex, moods, shapes } from './buddy.js'
 import { FIELDS, START, decode, encode } from '../../src/character.js'
 import { shapeReady } from '../../src/renderer.js'
+import { flatLogo } from '../../src/logo.js'
+import { shapeId } from '../../src/character.js'
 export { moods, shapes, decode, encode, START, FIELDS }
 
 const STYLE = `<style>
@@ -12,13 +14,12 @@ canvas{position:absolute;left:0;bottom:0;width:100%;height:${100 * (1 + ABOVE)}%
 --m:linear-gradient(90deg,#0000,#000 9%,#000 91%,#0000),linear-gradient(#0000,#000 5%,#000 ${(100 - 12 / (1 + ABOVE)).toFixed(2)}%,#0000)}
 i{position:absolute;left:50%;bottom:22%;width:calc(50%*var(--s));height:calc(48%*var(--s));transform:translateX(-50%);border-radius:44%;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 b{position:absolute;left:50%;bottom:24%;width:62%;height:56%;transform:translateX(-50%);border-radius:48% 48% 26% 26%;background:var(--c)}
+svg{position:absolute;left:50%;bottom:24%;width:62%;transform:translateX(-50%)}
 </style>`
 // Friendlier names for two of the options, everywhere outside the engine.
-const NICE = { clear: 'see-through', gloss: 'shine' }
+const NICE = { clear: 'see-through', gloss: 'shine', puff: 'thickness' }
 const WIDER = { size: [0.4, 1.4], light: [-180, 180] }
 const MOOD = new Set(moods)
-// Shapes are worked out in the background, so the page around never freezes.
-const ready = shapeReady
 
 // Everything the engine should hear about, checked.
 function clean(o, host) {
@@ -30,6 +31,7 @@ function clean(o, host) {
     else if (k === 'dark') out.dark = !!v
     else if (!f) continue
     else if (f.choices) f.choices.includes(v) ? out[k] = v : console.warn(`jelly-buddy: no ${k} called "${v}". Try ${[...new Set(f.choices)].join(', ')}.`)
+    else if (f.ok) v === '' || (String(v).length <= f.most && f.ok.test(v)) ? out[k] = String(v) : console.warn(`jelly-buddy: that is not a ${k} from the studio.`)
     else if (f.color) { const c = hex(v); c || (k === 'color2' && v === '') ? out[k] = c || '' : console.warn(`jelly-buddy: "${v}" is not a color.`) }
     else if (v !== '' && Number.isFinite(+v)) out[k] = clamp(+v, ...(WIDER[k] || [f.lo, f.hi]))
   }
@@ -43,23 +45,24 @@ export function mount(host, options = {}) {
   // `character` is the text of a share link from the studio.
   const open = ({ character, ...o }) => (character == null ? o : { ...decode(character), ...o })
   let kept = { ...START, background: 'auto', ...open(options) }, mood = MOOD.has(options.mood) ? options.mood : 'idle'
-  let j = null, seen = true, eye = null, dead = false, tries = 0, turn = 0, begun = false
+  let j = null, seen = true, eye = null, dead = false, tries = 0, begun = false
   const run = () => { if (j) seen || kept.always ? j.resume() : j.pause() }
 
   const start = async () => {
-    const first = clean(kept, host).shape || 'gumdrop'
-    await ready(first); if (dead) return
+    // Shapes are worked out in the background, so the page around never freezes.
+    const { shape = 'gumdrop', logo = '', puff } = clean(kept, host), first = { shape, logo, puff }
+    await shapeReady(shapeId(first)); if (dead) return
     root.innerHTML = STYLE + '<canvas></canvas><i></i>'
     host.style.setProperty('--s', kept.size)
     const canvas = root.querySelector('canvas')
-    try { j = new Buddy(canvas, { ...clean(kept, host), shape: first }) } catch (e) {
+    try { j = new Buddy(canvas, { ...clean(kept, host), ...first }) } catch (e) {
       // No 3D here: a flat jelly in the same color beats an empty hole.
       j = null; console.warn('jelly-buddy:', e.message)
-      root.innerHTML = STYLE + '<b></b>'; host.style.setProperty('--c', hex(kept.color) || '#ff2f5b'); begun = true; kept.onReady?.(null); return
+      root.innerHTML = STYLE + (first.logo && first.shape === 'logo' ? flatLogo(first.logo, 'var(--c)', clean(kept, host).inks || '') : '<b></b>'); host.style.setProperty('--c', hex(kept.color) || '#ff2f5b'); begun = true; kept.onReady?.(null); return
     }
     j.onpoke = () => { kept.onPoke?.(); host.dispatchEvent(new CustomEvent('poke', { bubbles: true })) }
     if (mood !== 'idle') j.feel(mood)
-    const now = clean(kept, host).shape; if (now && now !== first) ready(now).then(() => j?.set({ shape: now }))
+    j.set(clean(kept, host)) // whatever changed while it was being made
     // Phones take the graphics card away from pages in the background. Start over when that happens.
     canvas.addEventListener('webglcontextlost', () => {
       if (dead || tries > 4) return
@@ -79,9 +82,7 @@ export function mount(host, options = {}) {
       if (o.onReady && begun) o.onReady(j)
       if (!j && o.color) host.style.setProperty('--c', hex(o.color) || '#ff2f5b')
       if ('size' in o) host.style.setProperty('--s', o.size)
-      const { shape, ...rest } = clean(o, host), mine = ++turn
-      j?.set(rest); if ('always' in o) run()
-      if (shape && j) ready(shape).then(() => { if (mine === turn || kept.shape === shape) j?.set({ shape }) })
+      j?.set(clean(o, host)); if ('always' in o) run()
       return this
     },
     react(name, seconds) { MOOD.has(name) ? j?.react(name, seconds) : console.warn(`jelly-buddy: no mood called "${name}".`) },

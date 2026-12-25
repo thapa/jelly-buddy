@@ -14,8 +14,9 @@ import { copyText } from '@/lib/copy'
 import { SHAPE_NAMES, encode, makeJelly } from '@/lib/engine'
 import { tasteOf } from '@/lib/flavour'
 import { toPng } from '@/lib/png'
+import { cn } from '@/lib/utils'
 import { Picture, SKIN } from './controls'
-import { Panel } from './panel'
+import { Panel, openLogo } from './panel'
 import { studio, useStudio } from './store'
 
 const MOODS = [['idle', 'Idle'], ['happy', 'Happy'], ['wink', 'Wink'], ['wide', 'Surprised'], ['thinking', 'Thinking'], ['notify', 'Notify'], ['shy', 'Shy'], ['asleep', 'Asleep'], ['failed', 'Sad']] as const
@@ -120,6 +121,18 @@ function Take() {
   )
 }
 
+// A logo can be dropped anywhere on the page.
+function DropZone() {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>; const stop = new AbortController(), on = { signal: stop.signal }, files = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
+    addEventListener('dragover', e => { if (!files(e)) return; e.preventDefault(); setOver(true); clearTimeout(timer); timer = setTimeout(() => setOver(false), 250) }, on)
+    addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); setOver(false); if (!document.querySelector('[role=dialog]')) openLogo(e.dataTransfer!.files[0]) }, on)
+    return () => { stop.abort(); clearTimeout(timer) }
+  }, [])
+  return <div aria-hidden className={cn('pointer-events-none fixed inset-0 z-40 grid place-items-center bg-background/80 transition-opacity duration-200', over ? 'opacity-100' : 'opacity-0')}><p className={cn('rounded-2xl bg-primary px-10 py-7 font-heading text-3xl text-primary-foreground transition-[scale] duration-500 ease-boing', !over && 'scale-80')}>Drop your logo here</p></div>
+}
+
 export function Studio() {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -137,6 +150,7 @@ export function Studio() {
         <aside aria-label="Customize" className="m-3 ml-0 flex min-h-0 flex-col overflow-hidden rounded-2xl bg-card max-md:portrait:m-0 max-md:portrait:rounded-b-none">
           <Panel className="flex-1" /><Take />
         </aside>
+        <DropZone />
       </div>
     </TooltipProvider>
   )

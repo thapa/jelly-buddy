@@ -53,6 +53,16 @@ In React, `mood` and `onPoke` are props, and a ref has `react`, `hop` and `look`
 Moods: `idle`, `happy`, `wink`, `surprised`, `thinking`, `notify`, `shy`,
 `asleep`, `sad`.
 
+## Your own logo
+
+Open the studio and drop an SVG, PNG or JPG on it. The logo becomes a jelly in its own
+colors, with a face if there is room for one. **Get code** then writes something like
+`<jelly-buddy character="shape=logo&logo=...">`. The file is read in your browser and never
+uploaded: its outlines and colors travel inside that text, so it is longer than for other
+shapes. Clear shapes work best. Very small text is too fine for jelly.
+
+Use only logos you have the right to use.
+
 ## Options
 
 | Attribute | Values |
@@ -62,10 +72,11 @@ Moods: `idle`, `happy`, `wink`, `surprised`, `thinking`, `notify`, `shy`,
 | `blend` | 0.1 to 0.9, where the two colors meet |
 | `fill` | `none`, `glitter`, `sprinkles` |
 | `amount` | 0.1 to 1, how much glitter or sprinkles |
+| `face` | `on`, `off` |
 | `eyes` | `glossy`, `dots`, `tall`, `googly`, `sparkle`, `sleepy` |
 | `mouth` | `smile`, `cat`, `grin`, `fang`, `tongue`, `tiny` |
 | `face-size`, `eye-gap` | About 0.75 to 1.35 |
-| `face-y` | -0.25 to 0.25, lower or higher |
+| `face-x`, `face-y` | -0.25 to 0.25, sideways and up |
 | `blush` | 0 to 1.6 |
 | `nature` | `friendly`, `calm`, `playful`, `shy` |
 | `tall`, `wide`, `deep` | About 0.75 to 1.25 |

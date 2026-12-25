@@ -4,10 +4,12 @@
 // at a time instead.
 import { SHAPES, meshSteps, gradient } from './shapes.js'
 import { latticeOf } from './lattice.js'
+import { cushion, isLogo, logoSteps } from './logo.js'
 import WORKER from './worker-code.js'
 
 export function* shapeSteps(name) {
-  const s = SHAPES[name], { fine, coarse } = yield* meshSteps(s.f)
+  const made = isLogo(name) ? yield* logoSteps(name) : null, logo = made?.logo // a logo nobody can read becomes a gumdrop
+  const s = logo ? { ...logo, f: cushion(logo.U, logo.top) } : SHAPES[name] || SHAPES.gumdrop, { fine, coarse } = made || (yield* meshSteps(s.f))
   yield
   // A few air bubbles, well inside.
   const bubbles = []; let seed = 7
@@ -34,11 +36,16 @@ export function* shapeSteps(name) {
   yield
   const sprinkles = scatter(110, 0.17, 0.026, 0.1, 0.5, 9000)
   yield
-  return { fine, coarse, bubbles: new Float32Array(bubbles), bits: { glitter, sprinkles }, lattice: latticeOf(s, fine.bottom, fine.top) }
+  return { logo, fine, coarse, bubbles: new Float32Array(bubbles), bits: { glitter, sprinkles }, lattice: latticeOf(s, fine.bottom, fine.top) }
 }
 
 const cache = {}, waiting = {}, making = {}
-const keep = (name, d) => { cache[name] = { ...SHAPES[name], ...d }; delete making[name]; waiting[name]?.forEach(f => f()); delete waiting[name] }
+const logos = [] // the last few; dragging a slider makes many
+const keep = (name, d) => {
+  cache[name] = d.logo ? { ...d.logo, f: cushion(d.logo.U, d.logo.top), ...d } : { ...(SHAPES[name] || SHAPES.gumdrop), ...d }
+  if (isLogo(name)) { logos.push(name); if (logos.length > 12) delete cache[logos.shift()] }
+  asked.delete(name); delete making[name]; waiting[name]?.forEach(f => f()); delete waiting[name]
+}
 
 // --- in the background ---
 let crew = null, asked = new Set()

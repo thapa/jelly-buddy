@@ -1,11 +1,12 @@
 <!doctype html><meta charset="utf-8"><title>Snippets, run for real</title>
-<!-- node test/server.mjs, then http://localhost:4194/web/test/snippets.html (and once more with ?who=made) -->
+<!-- node test/server.mjs, then http://localhost:4194/web/test/snippets.html (and once more with ?who=made, and with ?who=logo) -->
 <body style="background:#fff;margin:0;display:grid;grid-template-columns:repeat(4,1fr)">
 <script type="module">
 import { snippets, guides, SRC } from '/snippets.js'
 import { decode } from '/jelly.js'
 const wait = ms => new Promise(r => setTimeout(r, ms)), local = location.origin + '/jelly.js'
 const plain = decode('shape=star&color=1fa2ff'), made = decode('shape=kitty&color=ff8420&color2=ff2f5b&fill=sprinkles&eyes=sparkle&mouth=cat&tall=0.9')
+const logo = decode('shape=logo&logo=f84ULIxALEgNLTc3MQY_NtVvP5SgS3PbWNMzbIJ4gDHrmOKmo1MLrqOMuEQTwGSgxqUsy1Wy0Rax05e807w8~qTrAo8qjn2phdOdQXyijWojFVfjFU9i6Twh_TPg1TPfrTnevbqWoczWHd9WHe5WfhXZFscl9tAmztSnitSors5pnrxqp&inks=ffd43b&color=5b2be0')
 // What the reader's own page would have around the snippet, and what happens on it.
 const before = { login: '<form name="login"><input name="email" type="email"><input name="password" type="password"></form>', chat: '<script>const yourBot = q => new Promise(r => setTimeout(() => r("ok"), 300))<\/script>' }
 const during = {
@@ -24,10 +25,10 @@ const run = async ([name, code], who, tag) => {
   const errors = []; f.srcdoc = '<!doctype html><body>' + (before[name] || '') + code(who).replace(SRC, local)
   await new Promise(r => { f.onload = r }); const w = f.contentWindow; w.addEventListener('error', e => errors.push(e.message)); w.jelly2 = w.document.querySelector('jelly-buddy')
   for (let i = 0; i < 200 && !w.jelly2.handle?.jelly; i++) await wait(25)
-  const j = w.jelly2.handle?.jelly; let ok = false; try { ok = !!j && await during[name](w) && j.opt.shape === who.shape && j.opt.color === who.color && j.opt.eyes === who.eyes && j.opt.color2 === who.color2 } catch (e) { errors.push(e.message) }
+  const j = w.jelly2.handle?.jelly; let ok = false; try { ok = !!j && await during[name](w) && j.opt.shape === who.shape && j.opt.color === who.color && j.opt.eyes === who.eyes && j.opt.color2 === who.color2 && j.opt.logo === who.logo && j.opt.inks === who.inks && (!who.logo || j.shape.endsWith(who.logo)) } catch (e) { errors.push(e.message) }
   for (let i = 0; i < 90 && j; i++) j.update(1 / 60); j?.render(); out.push(`${ok && !errors.length ? 'ok  ' : 'FAIL'} ${name} (${tag}) ${errors.join('; ')}`)
 }
-const which = new URLSearchParams(location.search).get('who') === 'made' ? [made, 'studio character'] : [plain, 'plain']
+const which = { made: [made, 'studio character'], logo: [logo, 'logo'] }[new URLSearchParams(location.search).get('who')] || [plain, 'plain']
 for (const s of all) await run(s, ...which)
 window.result = out.join('\n')
 </script>

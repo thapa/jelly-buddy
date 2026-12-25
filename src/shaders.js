@@ -146,30 +146,33 @@ void main(){ vec3 n=normalize(vN), v=normalize(uCam-vP); float f=1.-max(dot(n,v)
 const colourMath = `
 uniform vec3 uColor; uniform vec3 uBg; uniform float uDark;
 uniform vec3 uColorB; uniform vec3 uBlend; // lower colour; foot, height, where they meet
-vec3 tint(float y){ float k=1.-smoothstep(uBlend.z-.34,uBlend.z+.34,(y-uBlend.x)/uBlend.y); vec3 c=mix(sqrt(uColor),sqrt(uColorB),k); return c*c; }
 vec3 toS(vec3 c){c=max(c,0.);return mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+uniform sampler2D uPaint; uniform vec2 uLogo; // a logo's other colours; is it a logo (.3), with other colours (1); how much deeper thin jelly is dyed
+vec3 tint(vec3 X){ float y=X.y, k=1.-smoothstep(uBlend.z-.34,uBlend.z+.34,(y-uBlend.x)/uBlend.y); vec3 c=mix(sqrt(uColor),sqrt(uColorB),k); c*=c;
+  if(uLogo.x>.5){ vec4 p=textureLod(uPaint,vec2(X.x,-X.y)/2.5+.5,0.); c=toS(c)*(1.-p.a)+p.rgb; c=mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c)); }
+  return c; }
 vec3 absorb(vec3 c){return -log(clamp(c,vec3(.012),vec3(.985)));}
 `
 
 // Glitter and sprinkles: small solid pieces that ride along with the jelly.
 export const bitVert = head + `
 layout(location=0) in vec3 aRest; layout(location=4) in vec4 aAt; layout(location=5) in vec4 aTurn;
-uniform mat4 uVP; uniform float uKind; out vec3 vP; out vec3 vN; out float vY; flat out float vPick;` + bodyMath + `
+uniform mat4 uVP; uniform float uKind; out vec3 vP; out vec3 vN; out vec3 vAt; flat out float vPick;` + bodyMath + `
 void main(){
   vec3 u; mat3 J; field(aAt.xyz,u,J); vec3 P=aAt.xyz+u, at=body(P), ax=aTurn.xyz;
   vec3 side=normalize(abs(ax.y)<.9?cross(ax,vec3(0.,1.,0.)):cross(ax,vec3(1.,0.,0.)));
   const float e=.01; vec3 a=normalize(body(P+(ax+J*ax)*e)-at), b=body(P+(side+J*side)*e)-at; b=normalize(b-a*dot(a,b));
   mat3 R=mat3(b,a,cross(b,a)); vec3 q=aRest; vN=R*(uKind>1.5?aRest:vec3(0.,1.,0.));
   if(uKind>1.5)q.y+=sign(aRest.y)*2.3;
-  vP=at+R*q*aAt.w*uPose.w; vY=aAt.y; vPick=aTurn.w; gl_Position=uVP*vec4(vP,1.);
+  vP=at+R*q*aAt.w*uPose.w; vAt=aAt.xyz; vPick=aTurn.w; gl_Position=uVP*vec4(vP,1.);
 }`
 export const bitFrag = head + `
-in vec3 vP; in vec3 vN; in float vY; flat in float vPick; out vec4 c;
+in vec3 vP; in vec3 vN; in vec3 vAt; flat in float vPick; out vec4 c;
 uniform sampler2D uThick; uniform vec2 uRes; uniform vec3 uCam; uniform vec3 uKey; uniform vec3 uSun; uniform float uClear; uniform float uKind;` + colourMath + `
 void main(){
   vec4 th=texture(uThick,gl_FragCoord.xy/uRes); float d=th.b>.5?max(distance(vP,uCam)-9.-th.g/th.b,0.):0.;
   vec3 V=normalize(uCam-vP), N=normalize(vN); if(dot(N,V)<0.)N=-N;
-  vec3 A=absorb(tint(vY)), col;
+  vec3 A=absorb(tint(vAt))*uLogo.y, col;
   if(uKind>1.5){
     float k=floor(vPick*6.); vec3 dye=k<1.?vec3(.95,.93,.88):k<2.?vec3(1.,.72,.04):k<3.?vec3(.03,.62,.88):k<4.?vec3(.98,.16,.42):k<5.?vec3(.16,.74,.22):vec3(.50,.20,.92);
     col=dye*(.42+.75*max(dot(N,uKey),0.))+pow(max(dot(reflect(-V,N),uKey),0.),18.)*.5;
@@ -178,7 +181,7 @@ void main(){
     // Foil: mostly quiet, and bright for the moment it faces a lamp.
     vec3 R=reflect(-V,N); float flash=pow(max(dot(R,uKey),0.),26.)*7.+pow(max(dot(R,uSun),0.),20.)*4.+pow(max(dot(R,normalize(vec3(-uKey.x,.35,.8))),0.),30.)*5.;
     vec3 foil=mix(vec3(1.,.93,.78),.5+.5*cos(6.28*(vPick+vec3(0.,.33,.67))+dot(N,V)*5.),.38);
-    vec3 own=pow(tint(vY),vec3(.38));
+    vec3 own=pow(tint(vAt),vec3(.38));
     col=(mix(own,vec3(1.),.42)*(.74+.45*max(dot(N,uKey),0.))+foil*flash)*exp(-A*d*.24);
   }
   float a=mix(exp(-d*4.5),1.-.18*min(d,1.5),uClear); c=vec4(min(col,vec3(6.))*a,a);
@@ -259,7 +262,7 @@ void main(){
   vec3 N=normalize(vN), V=normalize(uCam-vP);
   float nv=max(dot(N,V),0.);
   vec2 uv=(gl_FragCoord.xy-uCrop.xy)*uCrop.zw; // place on the jelly's own layers
-  vec3 C=uIsBall>.5?uColor:tint(vX.y), A=absorb(C); vec2 bent=uv;
+  vec3 C=uIsBall>.5?uColor:tint(vX), A=absorb(C)*(uIsBall>.5?1.:uLogo.y); vec2 bent=uv;
   float t; vec3 Nb; float seen=0.; vec3 spark=vec3(0.);
   vec3 in1=refract(-V,N,1./1.38);
   if(uIsBall>.5){
@@ -314,16 +317,20 @@ void main(){
   // Corners near the floor get less light.
   float ground=clamp((vP.y-uFloor)/.55,0.,1.); col*=mix(mix(.74,.9,uClear),1.,ground);
 
-  // Face, set just under the skin.
+  // Face, set just under the skin. On a flat logo the lamps would shine right across it, so there it stays clear of them.
+  float matt=0.;
   if(uIsBall<.5&&vXN.z>-.02){
     vec2 p=faceAt(vX); float px=max(fwidth(p.x)+fwidth(p.y),.0008)*.6;
     float cheek=0.; for(int i=0;i<2;i++){ vec2 k=p-vec2((float(i)*2.-1.)*(uFace.z/uFace.w+.17),-.165); k.y*=1.45; cheek+=exp(-dot(k,k)*95.); }
     vec3 blush=pow(C,vec3(1.35))*vec3(1.,.62,.66)+vec3(.13,.015,.03);
     col=mix(col,blush*(.55+.55*wrap),min(cheek,1.)*uFaceFx.x*.55);
-    vec3 ink=C*.018+vec3(.010,.006,.010);
+    // On a very dark jelly the face is light instead.
+    vec3 own=tint(vec3(uFace.xy,0.)); float night=1.-smoothstep(.012,.035,dot(own,vec3(.21,.72,.07)));
+    vec3 ink=mix(C*.018+vec3(.010,.006,.010),vec3(.86,.84,.80),night);
     for(int i=0;i<2;i++){
       float sd=float(i)*2.-1.; vec4 e=i==0?uEyeL:uEyeR; vec2 q=eyeAt(p,sd,e); float d=eyeD(q,e);
       col*=1.-.42*exp(-max(d,0.)*26.);
+      matt=max(matt,1.-smoothstep(-.01,.05,d));
       float m=1.-smoothstep(-px,px,d), open=smoothstep(.04,.085,e.y);
       vec3 eye=ink;
       vec2 r=q/e.xy;
@@ -352,7 +359,7 @@ void main(){
       }else if(kind==5){
         shine=1.-smoothstep(-px,px,oval(q-vec2(-.28*e.x,-.08*e.y)-g,vec2(.25*e.x,.18*e.y)));
       }
-      col=mix(col,eye,m); col=mix(col,vec3(1.),m*open*shine);
+      col=mix(col,eye,m); col=mix(col,kind==3?vec3(1.):mix(vec3(1.),vec3(.03),night),m*open*shine);
     }
     vec2 mq=mouthAt(p); float md=mouthAll(p), glad=happy(); int lips=int(uKinds.y+.5); col*=1.-.26*exp(-max(md,0.)*34.);
     if(lips==4&&glad>0.){ // a bit of tongue, peeking out
@@ -360,6 +367,7 @@ void main(){
       vec3 pink=mix(vec3(.86,.15,.20),vec3(.52,.05,.09),(1.-smoothstep(.0,.007,abs(q.x)))*(1.-smoothstep(-.012,.008,-q.y-.012))*.8);
       col=mix(col,pink,(1.-smoothstep(-px,px,td))*glad);
     }
+    matt=max(matt,1.-smoothstep(-.01,.04,md));
     float mm=1.-smoothstep(-px,px,md), wideOpen=smoothstep(.03,.07,uMouth.y);
     vec3 mouth=mix(ink,vec3(.10,.008,.016),wideOpen);
     float tongue=1.-smoothstep(-px,px,oval(mq+vec2(0.,uMouth.y*.85),vec2(uMouth.x*.8,uMouth.y*.62)));
@@ -374,6 +382,7 @@ void main(){
   // Wet, glossy skin on top of everything.
   float F=.038+.962*pow(1.-nv,5.);
   vec3 rd=reflect(-V,N), calm=room(rd,0.), lampsOnly=room(rd,1.)-calm;
+  if(uLogo.x>.1)lampsOnly*=1.-.94*matt;
   vec3 refl=calm*smoothstep(.0,.35,F-.038)+lampsOnly;
   col=mix(col,calm,(F-.038)*.6*uGloss)+calm*(F-.030)*uGloss*.45+lampsOnly*F*uGloss*.78;
   col+=pow(C,vec3(.7))*pow(1.-nv,2.6)*mix(.10,.22,uDark);

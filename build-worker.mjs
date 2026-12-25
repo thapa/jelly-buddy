@@ -1,4 +1,4 @@
-// node build-worker.mjs     after any change to shapes.js, lattice.js or shape-data.js
+// node build-worker.mjs     after any change to shapes.js, lattice.js, logo.js or shape-data.js
 // Packs the background work into one text, so the embed stays a single file.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -2,7 +2,7 @@
 import { createElement, forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { FIELDS, mount } from './dist/jelly.js'
 
-const NAMES = { seeThrough: 'clear', shine: 'gloss' }
+const NAMES = { seeThrough: 'clear', shine: 'gloss', thickness: 'puff' }
 const OPTIONS = new Set([...Object.keys(FIELDS), ...Object.keys(NAMES), 'background', 'character'])
 
 // <Jelly shape="star" color="#1fa2ff" mood="thinking" style={{ width: 300 }} />
