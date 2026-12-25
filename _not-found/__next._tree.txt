@@ -1,5 +1,5 @@
 :HL["/jelly-buddy/_next/static/chunks/3fz-hddup_zpy.css","style"]
-:HL["/jelly-buddy/_next/static/chunks/1o_ynuo5-e285.css","style"]
+:HL["/jelly-buddy/_next/static/chunks/0606jqwh6yen9.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"mOFbkTbzZiLHDhYBayB-g","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"97aQVFAk5xb25cEYnCRVH","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
