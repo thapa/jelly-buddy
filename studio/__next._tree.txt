@@ -4,4 +4,4 @@
 :HL["/jelly-buddy/_next/static/media/ed6b9066eb2e8395-s.p.15j5bg11rx80g.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"studio","h":96,"c":"$Q2"}]]
-0:{"b":"7z9CgKUIpF3jyoKI8LH6H","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"mOFbkTbzZiLHDhYBayB-g","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
