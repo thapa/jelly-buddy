@@ -1,0 +1,32 @@
+{
+  "name": "jelly-buddy",
+  "version": "0.1.0",
+  "description": "A soft 3D jelly character for any website. It watches, wobbles and reacts.",
+  "type": "module",
+  "main": "./dist/jelly.js",
+  "exports": {
+    ".": "./dist/jelly.js",
+    "./react": {
+      "types": "./react.d.ts",
+      "default": "./react.js"
+    }
+  },
+  "files": [
+    "dist",
+    "react.js",
+    "react.d.ts"
+  ],
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "license": "MIT",
+  "repository": "github:thapa/jelly-buddy",
+  "scripts": {
+    "build": "npx --yes esbuild@0.25 embed/src/index.js --bundle --minify --format=esm --target=es2022 --outfile=dist/jelly.js --log-level=warning"
+  }
+}
