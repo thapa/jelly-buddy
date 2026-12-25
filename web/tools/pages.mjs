@@ -1,7 +1,7 @@
 // Builds the site for GitHub Pages, where it lives in a folder named after the
 // repository:  npm run build:pages  →  out/
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,3 +16,11 @@ for (const page of [out, ...readdirSync(out, { withFileTypes: true }).filter(f =
   for (const f of readdirSync(page, { withFileTypes: true })) if (f.isDirectory() && f.name.startsWith('__next.')) { flatten(page, f.name, [page, f.name]); rmSync(join(page, f.name), { recursive: true }) }
 if (!existsSync(join(out, 'studio/__next.studio.__PAGE__.txt'))) console.warn('The studio cannot be loaded ahead: __next.studio.__PAGE__.txt is missing')
 writeFileSync(new URL('../out/.nojekyll', import.meta.url), '') // folders that start with _ are served too
+
+// While build-worker.mjs runs, src/worker-code.js is empty for a moment. A site built just then shows no jelly at all.
+const empty = [], full = []
+for (const f of readdirSync(join(out, '_next/static'), { recursive: true })) if (f.endsWith('.js')) {
+  const s = readFileSync(join(out, '_next/static', f), 'utf8')
+  if (/new Blob\(\[(""|''|``)\]/.test(s)) empty.push(f); if (s.includes('.coarse.idx.slice()')) full.push(f)
+}
+if (empty.length || !full.length) { console.error('Do not publish this: the jelly worker is missing.', empty.join(' ')); rmSync(join(out, 'index.html')); process.exit(1) }
