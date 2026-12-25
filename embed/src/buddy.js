@@ -1,14 +1,9 @@
 // The jelly as a guest on somebody else's page: it takes only the room it is
 // given, never blocks scrolling, sleeps when nobody can see it, and wobbles by
 // itself when the page moves it.
-import { Jelly, MOODS } from '../../src/jelly.js'
+import { Jelly } from '../../src/jelly.js'
 import { SHAPES } from '../../src/shapes.js'
 
-const ARCH = [0.1, 0.016, 0, -0.06]
-Object.assign(MOODS, {
-  happy: { eyes: [ARCH, ARCH], mouth: [0.082, 0.056, 0.036, 0.185], cheeks: 1.6 },
-  shy: { eyes: [[0.098, 0.016, -0.3, 0.02], [0.098, 0.016, 0.3, 0.02]], mouth: [0.034, 0, -0.014, 0.165], cheeks: 2 },
-})
 const ALIAS = { surprised: 'wide', sad: 'failed' }
 export const moods = ['idle', 'happy', 'wink', 'surprised', 'thinking', 'notify', 'shy', 'asleep', 'sad']
 export const shapes = Object.entries(SHAPES).map(([name, s]) => ({ name, label: s.label }))
@@ -16,6 +11,7 @@ export const shapes = Object.entries(SHAPES).map(([name, s]) => ({ name, label: 
 const { min, max } = Math
 const clamp = (x, a, b) => min(b, max(a, x))
 const FILL = 1.25 // how much of its box the jelly fills
+const ABOVE = 0.55 // the canvas reaches this much further up than the box, so a leap is never cut off
 
 let pen
 const brush = () => pen ||= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
@@ -43,16 +39,8 @@ function spotOf(el) {
 
 class Buddy extends Jelly {
   constructor(canvas, options) {
-    super(canvas, options)
-    this.base = 'idle'; this.ground = 1
-    // The floor is the first thing painted on an empty canvas, so fading it
-    // only takes a constant: used while the jelly is flying between places.
-    const gl = this.r.gl, draw = gl.drawArrays.bind(gl)
-    gl.drawArrays = (mode, a, n) => {
-      if (mode !== gl.TRIANGLE_STRIP || this.ground >= 1) return draw(mode, a, n)
-      gl.blendColor(0, 0, 0, max(0, this.ground)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ZERO)
-      draw(mode, a, n); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    }
+    super(canvas, { above: ABOVE, ...options })
+    this.base = 'idle'
   }
   // Only the body itself takes touches. Around it, the page scrolls and clicks as usual.
   listen() {
@@ -91,7 +79,7 @@ class Buddy extends Jelly {
   }
   update(dt) {
     // Being carried around counts as movement too.
-    const r = this.rect = this.canvas.getBoundingClientRect(), x = r.left + scrollX, y = r.top + scrollY, u = r.height / 3.84 || 1, was = this.carried
+    const r = this.rect = this.canvas.getBoundingClientRect(), x = r.left + scrollX, y = r.top + scrollY, u = r.height / (1 + this.opt.above) / 3.84 || 1, was = this.carried
     if (was && was.u === u) {
       const vx = (x - was.x) / u / dt, vy = (was.y - y) / u / dt, ax = clamp(vx - was.vx, -9, 9), ay = clamp(vy - was.vy, -9, 9)
       if (ax || ay) { this.body.inertia(this.toBody([ax * 0.3, ay * 0.16, 0]), 0); this.leanV[0] -= ax * 0.42; this.sV += ay * 0.12 }
@@ -100,11 +88,10 @@ class Buddy extends Jelly {
 
     if (this.until && this.time > this.until) { this.until = 0; super.mood(this.awake ? 'idle' : this.base) }
     if (this.awake && !this.until && !this.grab && this.time > this.awake) { this.awake = 0; super.mood(this.base) }
-    if (this.moodName === 'shy' && !this.grab && !this.spin) { this.ptr = null; this.look = [-0.8, -0.25]; this.lookFor = 1 }
     super.update(dt)
     const c = this.canvas.style.cursor; if (c !== this.shown) this.hit.style.cursor = this.shown = c
   }
   pause() { cancelAnimationFrame(this.raf); this.raf = 0 }
   resume() { if (!this.raf) { this.last = 0; this.raf = requestAnimationFrame(this.loop) } }
 }
-export { Buddy, FILL, backdropOf, brightness, clamp }
+export { Buddy, FILL, ABOVE, backdropOf, brightness, clamp }

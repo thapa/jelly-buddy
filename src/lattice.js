@@ -8,65 +8,71 @@ export const N = 16, HALF = 1.6, H = (2 * HALF) / (N - 1)
 const id = (x, y, z) => x + N * (y + N * z)
 const clampI = i => (i < 0 ? 0 : i > N - 1 ? N - 1 : i)
 
+const LINKS = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [1, 0, 1], [1, 0, -1], [0, 1, 1], [0, 1, -1]]
+const DIRS = LINKS.map(d => { const l = Math.hypot(...d); return d.map(c => c / l) })
+
+// The points and springs of one shape.
+export function latticeOf({ f, hold = 0.16 }, bottom, top) {
+  const on = new Uint8Array(N ** 3), rest = new Float32Array(N ** 3 * 3)
+  const nodes = []
+  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = id(x, y, z), X = x * H - HALF, Y = y * H - HALF, Z = z * H - HALF
+    rest.set([X, Y, Z], i * 3)
+    const g = gradient(f, X, Y, Z), d = f(X, Y, Z) / Math.max(0.35, Math.hypot(...g))
+    if (d < H * 1.05) { on[i] = 1; nodes.push(i) }
+  }
+  const ea = [], eb = [], ed = []
+  const cells = []
+  for (const i of nodes) {
+    const x = i % N, y = ((i / N) | 0) % N, z = (i / (N * N)) | 0
+    LINKS.forEach(([a, b, c], k) => {
+      const X = x + a, Y = y + b, Z = z + c
+      if (X < 0 || Y < 0 || Z < 0 || X >= N || Y >= N || Z >= N) return
+      const j = id(X, Y, Z)
+      if (on[j]) { ea.push(i * 3); eb.push(j * 3); ed.push(k) }
+    })
+    if (x < N - 1 && y < N - 1 && z < N - 1) {
+      const c = []
+      for (let k = 0; k < 8; k++) c.push(id(x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)))
+      if (c.every(j => on[j])) cells.push(...c.map(j => j * 3))
+    }
+  }
+  // The foot is held in place, the rest only lightly.
+  const held = Float32Array.from(nodes, i => {
+    const t = (rest[i * 3 + 1] - bottom) / (top - bottom)
+    return t < hold ? 1 : Math.max(0, 1 - (t - hold) / hold) ** 2
+  })
+  // Points outside the jelly copy their nearest neighbour, so the skin
+  // always has something smooth to read.
+  const pairs = []
+  for (let i = 0; i < N ** 3; i++) if (!on[i]) {
+    let best = 0, bd = 1e9
+    for (const j of nodes) {
+      const d = (rest[i * 3] - rest[j * 3]) ** 2 + (rest[i * 3 + 1] - rest[j * 3 + 1]) ** 2 + (rest[i * 3 + 2] - rest[j * 3 + 2]) ** 2
+      if (d < bd) { bd = d; best = j }
+    }
+    pairs.push(i * 3, best * 3)
+  }
+  return { rest, nodes: Int32Array.from(nodes, i => i * 3), ea: Int32Array.from(ea), eb: Int32Array.from(eb), ed: Uint8Array.from(ed), cells: Int32Array.from(cells), hold: held, outside: Int32Array.from(pairs) }
+}
+
 export class Lattice {
   constructor() {
     this.u = new Float32Array(N * N * N * 3)
     this.v = new Float32Array(N * N * N * 3)
     this.tex = new Float32Array(N * N * N * 4)
-    this.left = 0
+    this.left = 0; this.still = false; this.version = 0
   }
 
-  build({ f, hold = 0.16 }, bottom, top) {
-    const on = new Uint8Array(N ** 3), rest = this.rest = new Float32Array(N ** 3 * 3)
-    const nodes = []
-    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const i = id(x, y, z), X = x * H - HALF, Y = y * H - HALF, Z = z * H - HALF
-      rest.set([X, Y, Z], i * 3)
-      const g = gradient(f, X, Y, Z), d = f(X, Y, Z) / Math.max(0.35, Math.hypot(...g))
-      if (d < H * 1.05) { on[i] = 1; nodes.push(i) }
-    }
-    const ea = [], eb = [], ed = []
-    const dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [1, 0, 1], [1, 0, -1], [0, 1, 1], [0, 1, -1]]
-    const cells = []
-    for (const i of nodes) {
-      const x = i % N, y = ((i / N) | 0) % N, z = (i / (N * N)) | 0
-      dirs.forEach(([a, b, c], k) => {
-        const X = x + a, Y = y + b, Z = z + c
-        if (X < 0 || Y < 0 || Z < 0 || X >= N || Y >= N || Z >= N) return
-        const j = id(X, Y, Z)
-        if (on[j]) { ea.push(i * 3); eb.push(j * 3); ed.push(k) }
-      })
-      if (x < N - 1 && y < N - 1 && z < N - 1) {
-        const c = []
-        for (let k = 0; k < 8; k++) c.push(id(x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)))
-        if (c.every(j => on[j])) cells.push(...c.map(j => j * 3))
-      }
-    }
-    this.nodes = Int32Array.from(nodes, i => i * 3)
-    this.ea = Int32Array.from(ea); this.eb = Int32Array.from(eb); this.ed = Uint8Array.from(ed)
-    this.dirs = dirs.map(d => { const l = Math.hypot(...d); return d.map(c => c / l) })
-    this.cells = Int32Array.from(cells)
-    // The foot is held in place, the rest only lightly.
-    this.hold = Float32Array.from(nodes, i => {
-      const t = (rest[i * 3 + 1] - bottom) / (top - bottom)
-      return t < hold ? 1 : Math.max(0, 1 - (t - hold) / hold) ** 2
-    })
-    // Points outside the jelly copy their nearest neighbour, so the skin
-    // always has something smooth to read.
-    const pairs = []
-    for (let i = 0; i < N ** 3; i++) if (!on[i]) {
-      let best = 0, bd = 1e9
-      for (const j of nodes) {
-        const d = (rest[i * 3] - rest[j * 3]) ** 2 + (rest[i * 3 + 1] - rest[j * 3 + 1]) ** 2 + (rest[i * 3 + 2] - rest[j * 3 + 2]) ** 2
-        if (d < bd) { bd = d; best = j }
-      }
-      pairs.push(i * 3, best * 3)
-    }
-    this.outside = Int32Array.from(pairs)
+  build(shape, bottom, top) { this.use(latticeOf(shape, bottom, top)) }
+  // What latticeOf worked out; it can come from the background.
+  use(d) {
+    const { rest, nodes, ea, eb, ed, cells, hold, outside } = d
+    Object.assign(this, { rest, nodes, ea, eb, ed, cells, hold, outside }); this.dirs = DIRS
     this.reset()
   }
 
-  reset() { this.u.fill(0); this.v.fill(0); this.tex.fill(0); this.left = 0 }
+  reset() { this.u.fill(0); this.v.fill(0); this.tex.fill(0); this.left = 0; this.still = false; this.version++ }
 
   // A finger: weights fall off around the touched point.
   grip(p, radius) {
@@ -80,6 +86,7 @@ export class Lattice {
   }
 
   impulse(p, radius, dv) {
+    this.still = false
     for (const i of this.nodes) {
       const d = (this.rest[i] - p[0]) ** 2 + (this.rest[i + 1] - p[1]) ** 2 + (this.rest[i + 2] - p[2]) ** 2
       const k = Math.exp(-d / (2 * radius * radius))
@@ -90,6 +97,9 @@ export class Lattice {
   // The character as a whole changed speed (dv) or spin (dw): the jelly lags.
   inertia(dv, dw) {
     if (!dv[0] && !dv[1] && !dv[2] && !dw) return
+    // A nudge too small to see does not wake it.
+    if (this.still && Math.abs(dv[0]) + Math.abs(dv[1]) + Math.abs(dv[2]) + Math.abs(dw) < 4e-4) return
+    this.still = false
     const { v, rest } = this
     this.nodes.forEach((i, n) => {
       const k = 1 - this.hold[n]
@@ -100,12 +110,18 @@ export class Lattice {
   }
 
   step(dt, { softness = 0.5, wobble = 0.5, stiff = 1 }, grips) {
+    if (this.still && !grips.length) return
+    this.still = false; this.version++
     const speed = 21 * stiff * 0.36 ** softness // how fast a ripple crosses the body
     const shear = (speed * speed) / (H * H), volume = 5.2 * speed * speed
     const h = Math.min(1 / 420, 0.46 * H / (speed * 2.9))
     this.left = Math.min(this.left + dt, 0.05)
     const drag = Math.exp(-h * (7.5 * 0.1 ** wobble)), smear = 150 * 0.55 ** wobble * Math.min(1, speed / 12)
     while (this.left >= h) { this.left -= h; this.sub(h, shear, volume, drag, smear, grips, 2600 * stiff * stiff) }
+    if (grips.length) return
+    let most = 0
+    for (const i of this.nodes) for (let a = i; a < i + 3; a++) { const m = Math.max(Math.abs(this.v[a]) * 0.05, Math.abs(this.u[a])); if (m > most) most = m }
+    if (most < 1.2e-4) { this.u.fill(0); this.v.fill(0); this.left = 0; this.still = true }
   }
 
   sub(h, shear, volume, drag, smear, grips, foot) {

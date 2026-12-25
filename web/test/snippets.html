@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Snippets, run for real</title>
+<!-- node test/server.mjs, then http://localhost:4194/web/test/snippets.html (and once more with ?who=made) -->
+<body style="background:#fff;margin:0;display:grid;grid-template-columns:repeat(4,1fr)">
+<script type="module">
+import { snippets, guides, SRC } from '/snippets.js'
+import { decode } from '/jelly.js'
+const wait = ms => new Promise(r => setTimeout(r, ms)), local = location.origin + '/jelly.js'
+const plain = decode('shape=star&color=1fa2ff'), made = decode('shape=kitty&color=ff8420&color2=ff2f5b&fill=sprinkles&eyes=sparkle&mouth=cat&tall=0.9')
+// What the reader's own page would have around the snippet, and what happens on it.
+const before = { login: '<form name="login"><input name="email" type="email"><input name="password" type="password"></form>', chat: '<script>const yourBot = q => new Promise(r => setTimeout(() => r("ok"), 300))<\/script>' }
+const during = {
+  login: async w => { const { email, password } = w.document.forms.login; email.value = 'me@x.co'; email.oninput(); password.onfocus(); const a = w.jelly2.mood; password.onblur(); return a === 'shy' && w.jelly2.mood === 'idle' },
+  chat: async w => { const p = w.eval('ask("hi")'); const a = w.jelly2.mood; const r = await p; return a === 'thinking' && r === 'ok' && w.jelly2.mood === 'idle' },
+  upload: async w => { w.eval('progress(40)'); const a = w.jelly2.mood, l = w.jelly2.style.left; w.eval('progress(100)'); const q = w.jelly2.getBoundingClientRect(); return q.right <= w.innerWidth + 1 && a === 'thinking' && l === '40%' && w.jelly2.mood === 'idle' },
+  order: async w => { w.eval('orderPlaced()'); return w.jelly2.handle.jelly.moodName === 'wink' },
+  cart: async w => { const a = w.jelly2.mood; w.eval('cartChanged([1])'); return a === 'asleep' && w.jelly2.mood === 'idle' },
+  lost: async w => w.jelly2.handle.jelly.moodName === 'failed',
+  corner: async w => { w.eval('newOffer()'); return w.getComputedStyle(w.jelly2).position === 'fixed' && w.jelly2.handle.jelly.moodName === 'notify' },
+  paste: async () => true,
+}
+const all = [...Object.entries(snippets).map(([k, s]) => [k, s.html]), ['paste', guides[0].steps[0][1]]], out = []
+const run = async ([name, code], who, tag) => {
+  const f = document.body.appendChild(document.createElement('iframe')); f.style.cssText = 'width:100%;height:300px;border:1px solid #ddd'
+  const errors = []; f.srcdoc = '<!doctype html><body>' + (before[name] || '') + code(who).replace(SRC, local)
+  await new Promise(r => { f.onload = r }); const w = f.contentWindow; w.addEventListener('error', e => errors.push(e.message)); w.jelly2 = w.document.querySelector('jelly-buddy')
+  for (let i = 0; i < 200 && !w.jelly2.handle?.jelly; i++) await wait(25)
+  const j = w.jelly2.handle?.jelly; let ok = false; try { ok = !!j && await during[name](w) && j.opt.shape === who.shape && j.opt.color === who.color && j.opt.eyes === who.eyes && j.opt.color2 === who.color2 } catch (e) { errors.push(e.message) }
+  for (let i = 0; i < 90 && j; i++) j.update(1 / 60); j?.render(); out.push(`${ok && !errors.length ? 'ok  ' : 'FAIL'} ${name} (${tag}) ${errors.join('; ')}`)
+}
+const which = new URLSearchParams(location.search).get('who') === 'made' ? [made, 'studio character'] : [plain, 'plain']
+for (const s of all) await run(s, ...which)
+window.result = out.join('\n')
+</script>

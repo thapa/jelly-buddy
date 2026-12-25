@@ -1,15 +1,15 @@
 // <jelly-buddy shape="star" color="#1fa2ff" mood="idle"></jelly-buddy>
 // or, from code:  const jelly = mount(element, { shape: 'star' })
-import { Buddy, FILL, backdropOf, brightness, clamp, hex, moods, shapes } from './buddy.js'
+import { Buddy, FILL, ABOVE, backdropOf, brightness, clamp, hex, moods, shapes } from './buddy.js'
 import { FIELDS, START, decode, encode } from '../../src/character.js'
-import { prepareShape } from '../../src/renderer.js'
+import { shapeReady } from '../../src/renderer.js'
 export { moods, shapes, decode, encode, START, FIELDS }
 
 const STYLE = `<style>
 :host{pointer-events:none;display:inline-block;position:relative;width:260px;aspect-ratio:1}
 :host([hidden]){display:none}
-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-mask:var(--m);mask:var(--m);-webkit-mask-composite:source-in;mask-composite:intersect;
---m:linear-gradient(90deg,#0000,#000 9%,#000 91%,#0000),linear-gradient(#000 88%,#0000)}
+canvas{position:absolute;left:0;bottom:0;width:100%;height:${100 * (1 + ABOVE)}%;pointer-events:none;-webkit-mask:var(--m);mask:var(--m);-webkit-mask-composite:source-in;mask-composite:intersect;
+--m:linear-gradient(90deg,#0000,#000 9%,#000 91%,#0000),linear-gradient(#0000,#000 5%,#000 ${(100 - 12 / (1 + ABOVE)).toFixed(2)}%,#0000)}
 i{position:absolute;left:50%;bottom:22%;width:calc(50%*var(--s));height:calc(48%*var(--s));transform:translateX(-50%);border-radius:44%;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 b{position:absolute;left:50%;bottom:24%;width:62%;height:56%;transform:translateX(-50%);border-radius:48% 48% 26% 26%;background:var(--c)}
 </style>`
@@ -17,8 +17,8 @@ b{position:absolute;left:50%;bottom:24%;width:62%;height:56%;transform:translate
 const NICE = { clear: 'see-through', gloss: 'shine' }
 const WIDER = { size: [0.4, 1.4], light: [-180, 180] }
 const MOOD = new Set(moods)
-// Shapes are worked out a few milliseconds at a time, so the page around never freezes.
-const ready = shape => new Promise(done => { const go = () => (prepareShape(shape, 6) ? done() : setTimeout(go)); go() })
+// Shapes are worked out in the background, so the page around never freezes.
+const ready = shapeReady
 
 // Everything the engine should hear about, checked.
 function clean(o, host) {

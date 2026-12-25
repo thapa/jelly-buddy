@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Pictures</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&display=swap">
+<style>body{font:16px system-ui;background:#ccc}#stage{width:400px;height:400px}canvas,img{margin:4px}</style>
+<p id="say">Working…</p><canvas id="stage"></canvas><div id="out"></div>
+<script type="module">
+import { Jelly } from '/src/jelly.js'
+import { decode } from '/src/character.js'
+import { shapeReady } from '/src/shape-data.js'
+const { wall, night, day } = await (await fetch('/list')).json(), wait = ms => new Promise(r => setTimeout(r, ms))
+const save = async (name, canvas, type, q) => { out.append(canvas); const b = await new Promise(r => canvas.toBlob(r, type, q)); await fetch('/save/' + name, { method: 'POST', body: b }) }
+await document.fonts.load("100px 'Bagel Fat One'")
+await shapeReady('gumdrop'); const j = new Jelly(stage, { background: night, dark: true })
+const photo = async (look, size) => { let c; while (!(c = j.still(look, size))) await wait(30)
+  // The picture arrives on the canvas a moment later.
+  const g = c.getContext('2d', { willReadFrequently: true }), m = size >> 1; while (!g.getImageData(m, m, 1, 1).data[3]) await wait(20)
+  return c }
+await wait(500)
+if (!location.search) for (const [i, [, look]] of wall.entries()) await save(`wall/${i}.webp`, await photo(decode(look), 380), 'image/webp', 0.86)
+j.set({ background: day.page, dark: false }); await wait(300)
+await save('icon.png', await photo({ color: '#ff2f5b' }, 96), 'image/png')
+const sheet = (w, h) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d'); g.fillStyle = day.page; g.fillRect(0, 0, w, h); return [c, g] }
+{ const [c, g] = sheet(180, 180); g.drawImage(await photo({ color: '#ff2f5b' }, 300), 14, 12, 152, 152); await save('apple-icon.png', c, 'image/png') }
+{ // the first screen of the site, in small
+  const [c, g] = sheet(1200, 630), S = 420, x = 220, base = 516; g.fillStyle = day.ink
+  g.font = `${S}px 'Bagel Fat One'`; g.fillText('jelly', x, base); g.font = `${S * 0.165}px 'Bagel Fat One'`; g.fillText('Put a little', x + S * 0.88, 148); g.font = `${S * 0.125}px 'Bagel Fat One'`; g.fillText('on your website.', x + S * 0.285, base + 65)
+  const w = 330; g.drawImage(await photo({ color: '#ff2f5b' }, 800), x + S * 0.518 - w / 2, base - S * 0.531 - w * 0.905, w, w); await save('share.jpg', c, 'image/jpeg', 0.88)
+}
+j.destroy(); say.textContent = 'Done'
+</script>

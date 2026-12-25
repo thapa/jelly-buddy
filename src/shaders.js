@@ -191,21 +191,28 @@ uniform vec3 uSun; uniform float uFloor; out float vT;
 void main(){ float h=aPos.y-uFloor; vec2 q=aPos.xz-uSun.xz/uSun.y*h; vT=h/uSun.y; gl_Position=vec4(q/3.2,0.,1.); }`
 export const shadeFrag = head + `in float vT; out vec4 c; void main(){ c=vec4(gl_FrontFacing?vT:-vT,0.,0.,1.); }`
 
-export const floorVert = head + `
-uniform mat4 uVP; uniform float uFloor; out vec2 vW;
-void main(){ vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vW=q*vec2(4.6,3.4); gl_Position=uVP*vec4(vW.x,uFloor,vW.y,1.); }`
-export const floorFrag = head + `
-in vec2 vW; out vec4 c;
-uniform sampler2D uShade; uniform vec4 uFoot; // radius x, radius z, height above the floor, strength
-uniform vec3 uFootAt; uniform float uClear; uniform vec2 uYaw;` + colourMath + `
+// The shadow, softened once on a small map: r is the near part, g the wide one.
+export const softVert = head + `
+out vec2 vW; void main(){ vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.; vW=q*3.2; gl_Position=vec4(q,0.,1.); }`
+export const softFrag = head + `
+in vec2 vW; out vec4 c; uniform sampler2D uShade; uniform float uHigh;
 float thick(vec2 w,float r){
   float s=0.,k=0.;
   for(int i=0;i<16;i++){ float a=float(i)*2.39996, q=sqrt((float(i)+.5)/16.); vec2 o=vec2(cos(a),sin(a))*q*r;
     float g=1.-.6*q; s+=g*abs(textureLod(uShade,(w+o)/6.4+.5,r*9.).r); k+=g; }
   return s/k;
 }
+void main(){ c=vec4(thick(vW,.13+.25*uHigh),thick(vW,.42+.4*uHigh),0.,1.); }`
+
+export const floorVert = head + `
+uniform mat4 uVP; uniform float uFloor; uniform vec4 uBox; out vec2 vW; // only as much floor as the shadow needs
+void main(){ vW=mix(uBox.xy,uBox.zw,vec2(gl_VertexID&1,gl_VertexID>>1)); gl_Position=uVP*vec4(vW.x,uFloor,vW.y,1.); }`
+export const floorFrag = head + `
+in vec2 vW; out vec4 c;
+uniform sampler2D uSoft; uniform vec4 uFoot; // radius x, radius z, height above the floor, strength
+uniform vec3 uFootAt; uniform float uClear; uniform vec2 uYaw;` + colourMath + `
 void main(){
-  float near=thick(vW,.13+.25*uFoot.z), far=thick(vW,.42+.4*uFoot.z);
+  vec2 near_far=texture(uSoft,vW/6.4+.5).rg; float near=near_far.x, far=near_far.y;
   float veil=1.-exp(-(near*1.1+far*1.3));
   vec3 through=exp(-absorb(uColor)*(.25+.85*near));
   vec3 lit=mix(vec3(1.),through*mix(.42,.86,uClear)+.03,veil*mix(.62,.72,uClear)*(1.-.35*uFoot.z));
@@ -227,7 +234,7 @@ void main(){
 
 export const jellyFrag = head + `
 in vec3 vP; in vec3 vN; in vec3 vX; in vec3 vXN; out vec4 c;
-uniform vec3 uCam; uniform mat4 uVP; uniform vec2 uRes; uniform vec3 uKey; uniform vec3 uSun;
+uniform vec3 uCam; uniform mat4 uVP; uniform vec2 uRes; uniform vec4 uCrop; uniform vec3 uKey; uniform vec3 uSun;
 uniform sampler2D uThick; uniform sampler2D uBack; uniform sampler2D uInside;
 uniform float uClear; uniform float uGloss; uniform float uIsBall; uniform sampler2D uBits; uniform float uHasBits; uniform vec4 uBall; uniform float uFloor; uniform sampler2D uShade;` + colourMath + faceMath + `
 float box(vec3 d,vec3 at,vec2 size,float soft){
@@ -251,7 +258,7 @@ vec3 room(vec3 d,float lamps){
 void main(){
   vec3 N=normalize(vN), V=normalize(uCam-vP);
   float nv=max(dot(N,V),0.);
-  vec2 uv=gl_FragCoord.xy/uRes;
+  vec2 uv=(gl_FragCoord.xy-uCrop.xy)*uCrop.zw; // place on the jelly's own layers
   vec3 C=uIsBall>.5?uColor:tint(vX.y), A=absorb(C); vec2 bent=uv;
   float t; vec3 Nb; float seen=0.; vec3 spark=vec3(0.);
   vec3 in1=refract(-V,N,1./1.38);
@@ -260,7 +267,7 @@ void main(){
     Nb=normalize(vP+in1*t-uBall.xyz);
   }else{
     float t0=max(texture(uThick,uv).r,0.);
-    vec4 q=uVP*vec4(vP+in1*t0*.75,1.); vec2 uv2=mix(uv,q.xy/q.w*.5+.5,.85);
+    vec4 q=uVP*vec4(vP+in1*t0*.75,1.); vec2 uv2=mix(uv,((q.xy/q.w*.5+.5)*uRes-uCrop.xy)*uCrop.zw,.85);
     vec4 bb=textureLod(uBack,uv2,1.);
     if(bb.a<.5){uv2=mix(uv,uv2,.35);bb=textureLod(uBack,uv2,1.);}
     float t1=max(texture(uThick,uv2).r,0.);

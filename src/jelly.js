@@ -1,7 +1,7 @@
 // One jelly character. Give it a canvas; it does the rest.
 //   const j = new Jelly(canvas, { shape: 'star', color: '#ff3d6e' })
 //   j.set({ softness: .8 });  j.mood('asleep');  j.hop();  j.destroy()
-import { Renderer, FLOOR, shapeData, prepareShape } from './renderer.js'
+import { Renderer, FLOOR, shapeData, prepareShape, shapeReady } from './renderer.js'
 import { Lattice } from './lattice.js'
 import { gradient } from './shapes.js'
 import { FIELDS, START } from './character.js'
@@ -26,12 +26,14 @@ export const MOODS = {
   notify:   { eyes: [[0.1, 0.142, 0, 0], [0.1, 0.142, 0, 0]], mouth: [0.078, 0.052, 0.03, 0.185], cheeks: 1.3 },
   asleep:   { eyes: [NAP, NAP], mouth: [0.03, 0.022, 0, 0.17], cheeks: 1.1 },
   failed:   { eyes: [[0.082, 0.056, 0.42, 0], [0.082, 0.056, -0.42, 0]], mouth: [0.062, 0, -0.05, 0.185], cheeks: 0.3 },
+  happy:    { eyes: [ARCH, ARCH], mouth: [0.082, 0.056, 0.036, 0.185], cheeks: 1.6 },
+  shy:      { eyes: [[0.098, 0.016, -0.3, 0.02], [0.098, 0.016, 0.3, 0.02]], mouth: [0.034, 0, -0.014, 0.165], cheeks: 2 },
 }
 const TICKLED = { eyes: [ARCH, ARCH], mouth: [0.082, 0.056, 0.036, 0.185], cheeks: 1.6 }
 const TUGGED = { eyes: [[0.108, 0.15, 0, 0], [0.108, 0.15, 0, 0]], mouth: [0.04, 0.05, 0, 0.215], cheeks: 0.8 }
 const PETTED = { eyes: [ARCH, ARCH], mouth: [0.066, 0, 0.042, 0.155], cheeks: 1.5 }
 const BASHFUL = { eyes: [[0.084, 0.112, 0, 0], [0.084, 0.112, 0, 0]], mouth: [0.034, 0, 0.012, 0.15], cheeks: 1.9 }
-const NONE = new Float32Array(16 ** 3 * 4)
+const NONE = new Float32Array(16 ** 3 * 4), none = () => NONE
 const flat = e => [...e.eyes[0], ...e.eyes[1], ...e.mouth, e.cheeks]
 
 // How each temper differs: how quickly it looks, how far it leans, how much it
@@ -58,6 +60,8 @@ const blendOf = (a, b, t) => a.map((c, i) => mix(sqrt(c), sqrt(b[i]), t) ** 2)
 
 export const DEFAULTS = {
   ...START, background: '#ffe9ed', dark: false, shift: [0, 0], room: [1, 1], // room: the share of the canvas it may fill
+  above: 0, // extra canvas above the usual view, as a share of it, for leaping into
+  pixels: 3e6, // never draw more than this many
 }
 
 export class Jelly {
@@ -75,7 +79,7 @@ export class Jelly {
     this.extra = { think: 0, notify: 0, sleep: 0 }; this.extraV = { think: 0, notify: 0, sleep: 0 }
     this.ptr = null; this.grab = null; this.spin = null; this.coast = false; this.grips = []
     this.touch = [0, 0, 0, 0.2]; this.touchBy = [0, 0, 0]; this.touchV = [0, 0, 0]
-    this.quality = 1; this.slow = 0; this.jobs = []
+    this.quality = 1; this.slow = 0; this.jobs = []; this.ground = 1; this.entrance = true
     this.fear = 0; this.pet = 0; this.itch = 3; this.near = 0; this.dims = [1, 1, 1]; this.dimsTo = [1, 1, 1]
     this.set({ ...DEFAULTS, ...options }, true)
     this.listen()
@@ -85,6 +89,7 @@ export class Jelly {
       const dt = this.last ? min((t - this.last) / 1000, 0.05) : 1 / 60
       const frame = this.last ? t - this.last : 16
       this.pace(t - this.last); this.last = t
+      if (!this.r.ready()) return
       this.update(dt); this.work(frame); this.render()
     }
     this.raf = requestAnimationFrame(this.loop)
@@ -99,19 +104,23 @@ export class Jelly {
     if (o.background) this.bgTo = hexToLinear(o.background)
     if ('dark' in o) this.darkTo = o.dark ? 1 : 0
     if (now) { this.color = [...this.colorTo]; this.colorB = [...this.colorBTo]; this.dims = [...this.dimsTo]; this.bg = [...this.bgTo]; this.dark = this.darkTo }
-    if (now || (o.shape && o.shape !== before)) this.become(this.opt.shape)
+    const name = this.opt.shape
+    if (now) this.become(name)
+    else if (o.shape && o.shape !== before) prepareShape(name) ? this.become(name) : shapeReady(name).then(() => { if (this.opt.shape === name && this.shape !== name) this.become(name) })
     return this
   }
   // Pictures for buttons are made between frames, never all at once.
   work(frame = 16) {
-    const end = performance.now() + clamp(frame * 0.3, 5, 60)
-    while (this.jobs.length && performance.now() < end) if (this.jobs[0]() !== false) this.jobs.shift()
+    this.r.collect()
+    // One that has to wait for its shape lets the others go first.
+    const end = performance.now() + clamp(frame * 0.3, 5, 60), list = this.jobs
+    for (let i = 0; i < list.length && performance.now() < end;) { const job = list[i]; if (job() === false) i++; else { const at = list.indexOf(job); if (at >= 0) list.splice(at, 1) } }
   }
 
   become(name) {
-    const d = this.data = shapeData(name)
+    const d = this.data = shapeData(name); this.shape = name
     this.release(true)
-    this.body.build(d, d.fine.bottom, d.fine.top)
+    this.body.use(d.lattice)
     this.height = d.fine.top - d.fine.bottom
     this.skin = new Float32Array(d.coarse.count * 3)
     // Where the badge and the sleep bubble attach.
@@ -121,7 +130,7 @@ export class Jelly {
     let a = 0, b = 2; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; d.f(x, y, m) < 0 ? a = m : b = m }
     this.nose = [x, y, a]
     // It arrives by dropping in.
-    if (this.calm) { this.at[1] = 0; this.v[1] = 0 } else { this.at[1] = 1.15; this.v[1] = -1.2; this.s = 1.12; this.sV = 0; this.grow = 0.72; this.growV = 4 }
+    if (this.calm) { this.at[1] = 0; this.v[1] = 0 } else if (!this.entrance) { this.grow = 0.8; this.growV = 5 } else { this.at[1] = 1.15; this.v[1] = -1.2; this.s = 1.12; this.sV = 0; this.grow = 0.72; this.growV = 4 }
   }
 
   mood(name) {
@@ -157,7 +166,7 @@ export class Jelly {
 
   ray(cx, cy) {
     const r = this.box(), nx = ((cx - r.left) / r.width) * 2 - 1, ny = 1 - ((cy - r.top) / r.height) * 2, c = this.camera()
-    const a = (nx - this.opt.shift[0]) * c.tan * c.aspect, b = (ny - this.opt.shift[1]) * c.tan
+    const a = (nx - c.shift[0]) * c.tan * c.aspect, b = (ny - c.shift[1]) * c.tan
     return { o: c.eye, d: unit([0, 1, 2].map(i => c.fwd[i] + c.right[i] * a + c.up[i] * b)) }
   }
   pick(cx, cy) {
@@ -247,6 +256,8 @@ export class Jelly {
     const name = this.moodName, nap = name === 'asleep', sad = name === 'failed', N = NATURES[o.nature], free = !nap && !sad
 
     // where it looks
+    // Shy: looks at nobody.
+    if (name === 'shy' && !this.grab && !this.spin) { this.ptr = null; this.look = [-0.8, -0.25]; this.lookFor = 1 }
     const p = this.ptr, watching = p && !nap && (t - p.when < 4 || this.grab)
     if (watching) {
       const w = this.onPlane(p.x, p.y, [this.at[0], 0, 1])
@@ -359,7 +370,7 @@ export class Jelly {
       for (let k = 0; k < 2; k++) { this.leanV[k] += ((leanT[k] - this.lean[k]) * 190 - this.leanV[k] * mix(16, 5, o.wobble)) * h; this.lean[k] += this.leanV[k] * h }
       if (this.at[1] > 0) {
         this.v[1] -= 15 * h; this.at[1] += this.v[1] * h
-        if (this.at[1] <= 0) { const hit = -this.v[1]; this.at[1] = 0; this.v[1] = 0; this.sV -= hit * 1.5; if (hit > 2.6) { this.v[1] = hit * 0.24; this.at[1] = 0.001 } }
+        if (this.at[1] <= 0) { const hit = -this.v[1]; this.onland?.(hit); this.at[1] = 0; this.v[1] = 0; this.sV -= hit * 1.5; if (hit > 2.6) { this.v[1] = hit * 0.24; this.at[1] = 0.001 } }
       }
       this.v[0] += ((offX - this.at[0]) * 210 - this.v[0] * 15) * h; this.at[0] += this.v[0] * h
       this.v[2] += ((offZ - this.at[2]) * 210 - this.v[2] * 15) * h; this.at[2] += this.v[2] * h
@@ -383,10 +394,12 @@ export class Jelly {
   // --- picture ---
   box() { return this.rect ||= this.canvas.getBoundingClientRect() }
   camera(aspect) {
-    const r = aspect ? 0 : this.box(), [rw, rh] = aspect ? [1, 1] : this.opt.room; aspect ||= r.width / max(1, r.height)
-    const tan = 0.235, dist = max(1.92, 1.72 / (aspect * rw), 1.36 / rh) / tan, target = [0, FLOOR + 1.02, 0], e = this.elev
+    const r = aspect ? 0 : this.box(), more = aspect ? 1 : 1 + this.opt.above, [rw, rh] = aspect ? [1, 1] : this.opt.room, [sx, sy] = aspect ? [0, 0] : this.opt.shift; aspect ||= r.width / max(1, r.height) * more
+    let tan = 0.235; const dist = max(1.92, 1.72 / (aspect * rw), 1.36 / rh) / tan, target = [0, FLOOR + 1.02, 0], e = this.elev
     const eye = [0, target[1] + sin(e) * dist, cos(e) * dist], fwd = unit(sub(target, eye)), right = [1, 0, 0], up = cross(right, fwd)
-    return { eye, fwd, right, up, tan, aspect, dist }
+    // More canvas above: a wider view of the same thing, from the same place.
+    tan *= more
+    return { eye, fwd, right, up, tan, aspect: aspect / more, dist, shift: [sx, (sy + 1) / more - 1] }
   }
   matrix(c, [sx, sy], zoom = 1) {
     const { eye: e, right: r, up: u, fwd: f, tan, aspect } = c, near = 1, far = 40
@@ -407,10 +420,25 @@ export class Jelly {
   }
   render() {
     this.onframe?.(this)
-    const r = this.box(); if (!r.width || !r.height) return
-    const k = min(devicePixelRatio || 1, 2) * this.quality
+    const r = this.box(); if (!r.width || !r.height || !this.r.ready()) return
+    const k = min(devicePixelRatio || 1, 2, sqrt(this.opt.pixels / (r.width * r.height))) * this.quality, cam = this.camera()
     this.r.resize(Math.round(r.width * k), Math.round(r.height * k))
-    this.r.draw(this.scene(this.camera(), this.opt.shift))
+    this.r.draw(this.scene(cam, cam.shift))
+  }
+  // How far the body and its shadow reach right now: on the canvas, and on the floor.
+  reach(vp, sun) {
+    const m = this.data.coarse, p = [0, 0, 0], q = [0, 0, 0], out = [9, 9, -9, -9], f = [9, 9, -9, -9]
+    const add = pad => {
+      const w = vp[3] * q[0] + vp[7] * q[1] + vp[11] * q[2] + vp[15], x = (vp[0] * q[0] + vp[4] * q[1] + vp[8] * q[2] + vp[12]) / w, y = (vp[1] * q[0] + vp[5] * q[1] + vp[9] * q[2] + vp[13]) / w
+      const px = pad * hypot(vp[0], vp[4], vp[8]) / w, py = pad * hypot(vp[1], vp[5], vp[9]) / w, h = q[1] - FLOOR, X = q[0] - sun[0] / sun[1] * h, Z = q[2] - sun[2] / sun[1] * h
+      out[0] = min(out[0], x - px); out[1] = min(out[1], y - py); out[2] = max(out[2], x + px); out[3] = max(out[3], y + py)
+      f[0] = min(f[0], X); f[1] = min(f[1], Z); f[2] = max(f[2], X); f[3] = max(f[3], Z)
+    }
+    // The first 162 points of the skin are spread evenly around it.
+    for (let i = 0; i < 162; i++) { p[0] = m.pos[i * 3]; p[1] = m.pos[i * 3 + 1]; p[2] = m.pos[i * 3 + 2]; this.place(p, q); add(0.1) }
+    if (this.touch[3] && hypot(...this.touchBy) > 0.01) { this.place([this.touch[0], this.touch[1], this.touch[2]], q); add(0.3) }
+    const pad = 0.95 + 0.45 * this.at[1]
+    return { bounds: out, floorBox: [max(-4.6, f[0] - pad), max(-3.4, f[1] - pad), min(4.6, f[2] + pad), min(3.4, f[3] + pad)] }
   }
   scene(cam, shift, zoom = 1) {
     const e = this.expr, shut = sin(PI * this.blink) ** 0.7 || 0, o = this.opt
@@ -418,9 +446,10 @@ export class Jelly {
     const keep = this.s < 1 ? this.s ** -0.7 : 1
     const parts = dress(e, o, keep)
     for (const q of [parts.eyeL, parts.eyeR]) { q[1] = mix(q[1], 0.016, shut); q[3] -= 0.012 * shut }
+    const vp = this.matrix(cam, shift, zoom), lamps = this.lights()
     return {
-      shape: this.opt.shape, fieldData: this.body.texture(), pose: [this.s, ...this.lean, this.scale()], yaw: this.yaw, off: this.at, touch: this.touch, touchBy: this.touchBy,
-      bottom: this.data.fine.bottom, height: this.height, vp: this.matrix(cam, shift, zoom), cam: cam.eye, ...this.lights(),
+      shape: this.shape, fieldData: () => this.body.texture(), fieldAt: this.body.version, ...this.reach(vp, lamps.sun), ground: this.ground, pose: [this.s, ...this.lean, this.scale()], yaw: this.yaw, off: this.at, touch: this.touch, touchBy: this.touchBy,
+      bottom: this.data.fine.bottom, height: this.height, vp, cam: cam.eye, ...lamps,
       dims: this.dims, kinds: kinds(o), ...parts, face: this.faceOf(this.data, o, this.gaze), faceFx: [e[12] * o.blush, shut, ...this.gaze],
       foot: [this.data.foot[0] / sqrt(this.s) * this.scale() * this.dims[0], this.data.foot[1] / sqrt(this.s) * this.scale() * this.dims[2], this.at[1], 0.8],
       color: this.color, colorB: this.colorB, floorColor: blendOf(this.color, this.colorB, 0.6), blend: o.blend, fill: o.fill, amount: o.amount, bg: this.bg, dark: this.dark, clear: this.opt.clear, gloss: this.opt.gloss, bubbles: this.opt.bubbles, floor: true, balls: this.balls(),
@@ -449,34 +478,32 @@ export class Jelly {
   }
 
   // A still for a button: the whole character, or its face up close.
-  // Returns null while the shape is still being made.
-  still(change = {}, size = 150, close = false) {
-    const o = { ...this.opt, ...change }
-    if (!prepareShape(o.shape)) return null
+  // Returns null while the shape is still being made; the picture itself appears
+  // on the returned canvas a moment later.
+  still(change = {}, size = 150, close = false, into) {
+    const o = { ...this.opt, ...change }, mood = MOODS[change.mood] || MOODS.idle
+    if (!prepareShape(o.shape) || !this.r.ready()) return null
     const d = shapeData(o.shape), keep = [this.elev, this.rect]
     this.elev = close ? 0.02 : 0.12
     const cam = this.camera(1), c = hexToLinear(o.color), c2 = hexToLinear(o.color2 || o.color), face = this.faceOf(d, o)
     // Close up, the face sits in the middle of the picture.
     const tall = (d.fine.top - d.fine.bottom) * o.tall, half = cam.tan * cam.dist, zoom = close ? 3.05 : min(1.6, 1.84 * half / max(tall, 2.3 * o.wide))
     const up = ((close ? 1.07 - (face[1] - d.fine.bottom) * o.tall : 1.02 - tall / 2) / half) * zoom
-    this.r.resize(size, size)
-    this.r.draw({
-      shape: o.shape, fieldData: NONE, pose: [1, 0, 0, 1], yaw: 0, touch: [0, 0, 0, 1], touchBy: [0, 0, 0], off: [0, 0, 0], bottom: d.fine.bottom, height: d.fine.top - d.fine.bottom,
-      dims: [o.wide, o.tall, o.deep], kinds: kinds(o), vp: this.matrix(cam, [0, up], zoom), cam: cam.eye, ...this.lights(), face, ...dress(flat(MOODS.idle), o), faceFx: [o.blush, 0, 0, 0],
+    const out = into || document.createElement('canvas'); if (out.width !== size || out.height !== size) out.width = out.height = size
+    this.r.photo({
+      shape: o.shape, fieldData: none, fieldAt: -1, pose: [1, 0, 0, 1], yaw: 0, touch: [0, 0, 0, 1], touchBy: [0, 0, 0], off: [0, 0, 0], bottom: d.fine.bottom, height: d.fine.top - d.fine.bottom,
+      dims: [o.wide, o.tall, o.deep], kinds: kinds(o), vp: this.matrix(cam, [0, up], zoom), cam: cam.eye, ...this.lights(), face, ...dress(flat(mood), o), faceFx: [o.blush * mood.cheeks, 0, 0, 0],
       foot: [1, 1, 0, 0], color: c, colorB: c2, floorColor: c, blend: o.blend, fill: close ? 'none' : o.fill, amount: o.amount, bg: this.bgTo, dark: this.darkTo, clear: o.clear, gloss: o.gloss, bubbles: 0, floor: false, balls: [],
-    })
-    const out = document.createElement('canvas'); out.width = out.height = size
-    out.getContext('2d').drawImage(this.canvas, 0, 0)
+    }, size, out)
     this.elev = keep[0]; this.rect = keep[1]
     return out
   }
 
   // The character as it stands now, cut out, filling a transparent square.
   picture(size = 2048) {
-    const keep = [this.rect, this.opt.shift, this.quality]
     const shot = (n, shift, zoom) => {
-      this.r.resize(n, n); this.r.draw({ ...this.scene(this.camera(1), shift, zoom), floor: false })
-      const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: n < 500 }); g.drawImage(this.canvas, 0, 0); return [c, g]
+      const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: n < 500 })
+      this.r.photo({ ...this.scene(this.camera(1), shift, zoom), floor: false, bounds: null }, n, c, true); return [c, g]
     }
     // A small one first, to see where it is.
     const n = 256, wide = 0.6, [, g] = shot(n, [0, 0], wide), px = g.getImageData(0, 0, n, n).data
@@ -484,7 +511,6 @@ export class Jelly {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (px[(y * n + x) * 4 + 3] > 8) { x0 = min(x0, x); x1 = max(x1, x + 1); y0 = min(y0, y); y1 = max(y1, y + 1) }
     const k = 0.92 / (max(x1 - x0, y1 - y0) / n), cx = (x0 + x1) / n - 1, cy = 1 - (y0 + y1) / n
     const [out] = shot(size, [-cx * k, -cy * k], wide * k)
-    this.rect = keep[0]
     return out
   }
 

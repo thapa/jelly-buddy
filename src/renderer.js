@@ -1,10 +1,13 @@
-import { SHAPES, meshSteps, gradient, sphereMesh } from './shapes.js'
+import { sphereMesh } from './shapes.js'
+import { shapeData, prepareShape, shapeReady } from './shape-data.js'
 import { N } from './lattice.js'
 import * as S from './shaders.js'
 
 const FLOOR = -1
-export { FLOOR }
+export { FLOOR, shapeData, prepareShape, shapeReady }
 
+// Programs are all started first and asked for later, so the browser can make
+// them side by side without holding up the page.
 function program(gl, vs, fs, feedback) {
   const p = gl.createProgram()
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -13,6 +16,9 @@ function program(gl, vs, fs, feedback) {
   }
   if (feedback) gl.transformFeedbackVaryings(p, feedback, gl.INTERLEAVED_ATTRIBS)
   gl.linkProgram(p)
+  return p
+}
+function finish(gl, p) {
   if (!gl.getProgramParameter(p, gl.LINK_STATUS))
     throw new Error((gl.getAttachedShaders(p) || []).map(s => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(p))
   const u = { p }
@@ -23,58 +29,21 @@ function program(gl, vs, fs, feedback) {
   return u
 }
 
-const cache = {}
-const making = {}
-// Works on a shape for a few milliseconds; true once it is finished.
-export function prepareShape(name, budget = 5) {
-  if (cache[name]) return true
-  const steps = making[name] ||= meshSteps(SHAPES[name].f), end = performance.now() + budget
-  do { const r = steps.next(); if (r.done) { finish(name, r.value); return true } } while (performance.now() < end)
-  return false
-}
-export function shapeData(name) {
-  prepareShape(name, Infinity)
-  return cache[name]
-}
-function finish(name, { fine, coarse }) {
-  const s = SHAPES[name]
-  // A few air bubbles, well inside.
-  const bubbles = []; let seed = 7
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  while (bubbles.length < 34 * 4) {
-    const p = [rnd() * 2.4 - 1.2, rnd() * 2.2 - 1.1, rnd() * 2 - 1]
-    if (s.f(...p) < -0.24) bubbles.push(...p, 0.011 + 0.026 * rnd() ** 3)
-  }
-  // Places for glitter and sprinkles: under the skin, spread out, clear of the face.
-  const scatter = (count, gap, size, lo, hi, tries) => {
-    const at = [], turn = []
-    for (let i = 0; i < tries && at.length < count * 4; i++) {
-      const p = [rnd() * 2.8 - 1.4, rnd() * 2.6 - 1.3, rnd() * 2.2 - 1.1], d = s.f(...p); if (d > -0.05) continue
-      const deep = -d / Math.max(0.35, Math.hypot(...gradient(s.f, ...p))); if (deep < lo || deep > hi) continue
-      if (p[2] > -0.1 && ((p[0] - s.face.x) / (s.face.eye + 0.27)) ** 4 + ((p[1] - s.face.y + 0.04) / 0.31) ** 4 < 1) continue
-      let near = false; for (let k = 0; k < at.length && !near; k += 4) near = (at[k] - p[0]) ** 2 + (at[k + 1] - p[1]) ** 2 + (at[k + 2] - p[2]) ** 2 < gap * gap
-      if (near) continue
-      const z = rnd() * 2 - 1, a = rnd() * 6.2832, r = Math.sqrt(1 - z * z)
-      at.push(...p, size * (0.75 + 0.5 * rnd())); turn.push(r * Math.cos(a), r * Math.sin(a), z, rnd() * 0.999)
-    }
-    return { at: new Float32Array(at), turn: new Float32Array(turn), count: at.length / 4 }
-  }
-  cache[name] = { ...s, fine, coarse, bubbles: new Float32Array(bubbles), bits: { glitter: scatter(260, 0.085, 0.028, 0.035, 0.42, 9000), sprinkles: scatter(110, 0.17, 0.026, 0.1, 0.5, 9000) } }
-}
-
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas
     const gl = this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' })
     if (!gl) throw new Error('This browser cannot draw the jelly (WebGL 2 is missing).')
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('This graphics card cannot draw the jelly.')
-    this.p = {
+    this.parallel = gl.getExtension('KHR_parallel_shader_compile')
+    this.started = {
       skin: program(gl, S.skinVert, S.nullFrag, ['oPos', 'oNrm']),
       thick: program(gl, S.meshVert, S.thickFrag),
       back: program(gl, S.meshVert, S.backFrag),
       bubble: program(gl, S.bubbleVert, S.bubbleFrag),
       bit: program(gl, S.bitVert, S.bitFrag),
       shade: program(gl, S.shadeVert, S.shadeFrag),
+      soft: program(gl, S.softVert, S.softFrag),
       floor: program(gl, S.floorVert, S.floorFrag),
       jelly: program(gl, S.meshVert, S.jellyFrag),
       ball: program(gl, S.ballVert, S.jellyFrag),
@@ -89,7 +58,17 @@ export class Renderer {
     this.sphere = this.makeSphere()
     this.shadeTex = this.target(256, 256, gl.RGBA16F, true)
     this.shadeFbo = this.fbo([this.shadeTex])
-    this.size = [0, 0]
+    this.softTex = this.target(192, 192, gl.RGBA16F); this.softFbo = this.fbo([this.softTex])
+    this.screen = { fbo: null, w: 0, h: 0 } // where a picture goes, with the layers that belong to it
+    this.fieldAt = null; this.photos = []
+  }
+  // False while the graphics card is still getting ready.
+  ready() {
+    if (this.p) return true
+    const gl = this.gl, all = Object.entries(this.started)
+    if (this.parallel && !gl.isContextLost() && all.some(([, p]) => !gl.getProgramParameter(p, this.parallel.COMPLETION_STATUS_KHR))) return false
+    this.p = Object.fromEntries(all.map(([k, p]) => [k, finish(gl, p)]))
+    return true
   }
 
   buffer(data, usage) {
@@ -157,30 +136,95 @@ export class Renderer {
     return f
   }
   resize(w, h) {
-    const gl = this.gl
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h }
-    const a = Math.max(2, Math.ceil(w * 0.6)), b = Math.max(2, Math.ceil(h * 0.6))
-    if (this.size[0] === a && this.size[1] === b) return
-    if (this.thick) {
-      for (const t of [this.thick, this.back, this.inside]) gl.deleteTexture(t)
-      for (const f of [this.thickFbo, this.backFbo, this.insideFbo]) gl.deleteFramebuffer(f)
-      gl.deleteRenderbuffer(this.depth)
-    }
-    this.size = [a, b]
-    this.thick = this.target(a, b, gl.RGBA16F); this.back = this.target(a, b, gl.RGBA16F, true); this.inside = this.target(a, b, gl.RGBA8)
-    this.depth = gl.createRenderbuffer()
-    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, a, b)
-    this.thickFbo = this.fbo([this.thick]); this.backFbo = this.fbo([this.back, this.inside], this.depth); this.insideFbo = this.fbo([this.inside])
+    this.screen.w = w; this.screen.h = h
   }
 
-  // Only needed once something is mixed into the jelly. Full size, so small pieces stay crisp.
-  bitTarget(w, h) {
+  // The inside of the jelly is drawn on layers of its own. They only cover the
+  // jelly, however big the canvas is. Returns where they sit: left, bottom, width, height.
+  layers(out, [x0, y0, x1, y1]) {
+    const gl = this.gl, { w, h } = out, edge = 24
+    const span = (lo, hi, n) => { lo = Math.max((lo * 0.5 + 0.5) * n, -edge); hi = Math.min((hi * 0.5 + 0.5) * n, n + edge); return hi - lo > 8 ? [lo, hi] : [0, 8] }
+    const [l, r] = span(x0, x1, w), [d, u] = span(y0, y1, h), need = [r - l, u - d]
+    const had = out.size, small = had && need[0] < had[0] * 0.6 && need[1] < had[1] * 0.6
+    out.idle = small ? (out.idle || 0) + 1 : 0
+    if (!had || need[0] > had[0] || need[1] > had[1] || out.idle > 60) {
+      const step = v => Math.ceil((v * 1.08) / 32) * 32, W = step(had && !small ? Math.max(need[0], had[0]) : need[0]), H = step(had && !small ? Math.max(need[1], had[1]) : need[1])
+      this.drop(out); out.size = [W, H]; out.idle = 0
+      const a = Math.ceil(W * 0.6), b = Math.ceil(H * 0.6)
+      out.a = a; out.b = b
+      out.thick = this.target(a, b, gl.RGBA16F); out.back = this.target(a, b, gl.RGBA16F, true); out.inside = this.target(a, b, gl.RGBA8)
+      out.depth = this.depth(a, b)
+      out.thickFbo = this.fbo([out.thick]); out.backFbo = this.fbo([out.back, out.inside], out.depth); out.insideFbo = this.fbo([out.inside])
+    }
+    const [W, H] = out.size
+    return [Math.round((l + r - W) / 2), Math.round((d + u - H) / 2), W, H]
+  }
+  depth(w, h, samples = 0) {
+    const gl = this.gl, d = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, d)
+    samples ? gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h) : gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h)
+    return d
+  }
+  drop(out) {
     const gl = this.gl
-    if (this.bitSize?.[0] === w && this.bitSize[1] === h) return
-    if (this.bits) { gl.deleteTexture(this.bits); gl.deleteFramebuffer(this.bitFbo); gl.deleteRenderbuffer(this.bitDepth) }
-    this.bitSize = [w, h]; gl.activeTexture(gl.TEXTURE5); this.bits = this.target(w, h, gl.RGBA16F)
-    this.bitDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.bitDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h)
-    this.bitFbo = this.fbo([this.bits], this.bitDepth)
+    for (const k of ['thick', 'back', 'inside', 'bits']) if (out[k]) { gl.deleteTexture(out[k]); out[k] = null }
+    for (const k of ['thickFbo', 'backFbo', 'insideFbo', 'bitFbo']) if (out[k]) { gl.deleteFramebuffer(out[k]); out[k] = null }
+    for (const k of ['depth', 'bitDepth']) if (out[k]) { gl.deleteRenderbuffer(out[k]); out[k] = null }
+  }
+  // Only needed once something is mixed into the jelly. Full size, so small pieces stay crisp.
+  bitTarget(out) {
+    if (out.bits) return
+    const gl = this.gl, [w, h] = out.size; gl.activeTexture(gl.TEXTURE5); out.bits = this.target(w, h, gl.RGBA16F)
+    out.bitDepth = this.depth(w, h); out.bitFbo = this.fbo([out.bits], out.bitDepth)
+  }
+
+  // A picture that does not touch the canvas. It arrives in `into` a moment
+  // later, so nothing has to wait for the graphics card; `now` waits anyway.
+  photo(scene, size, into, now) {
+    const gl = this.gl; let c = this.camera
+    if (!c || c.w !== size) {
+      if (c) { this.drop(c); gl.deleteFramebuffer(c.fbo); gl.deleteFramebuffer(c.flat); gl.deleteRenderbuffer(c.colour); gl.deleteRenderbuffer(c.deep) }
+      c = this.camera = { w: size, h: size }
+      const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES))
+      c.colour = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, c.colour); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, size, size)
+      c.deep = this.depth(size, size, samples)
+      c.fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c.colour); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, c.deep)
+      const t = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, t); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, size, size)
+      c.flat = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, c.flat); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, t)
+    }
+    this.draw(scene, c)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, c.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, c.flat)
+    gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, c.flat)
+    if (now) { const px = new Uint8Array(size * size * 4); gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, px); this.develop(px, size, into) }
+    else {
+      const b = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, size * size * 4, gl.STREAM_READ)
+      gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+      this.photos.push({ b, size, into, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) }); gl.flush()
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    return into
+  }
+  // Hands out the photos that are done.
+  collect() {
+    const gl = this.gl
+    while (this.photos.length) {
+      const f = this.photos[0], s = gl.clientWaitSync(f.sync, 0, 0)
+      if (s === gl.TIMEOUT_EXPIRED) return
+      const px = new Uint8Array(f.size * f.size * 4)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, f.b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+      gl.deleteBuffer(f.b); gl.deleteSync(f.sync); this.photos.shift(); this.develop(px, f.size, f.into)
+    }
+  }
+  // Bottom-up with the colour already dimmed by its opacity, to the other way around.
+  develop(px, size, into) {
+    const g = into.getContext('2d'), out = g.createImageData(size, size), q = out.data
+    for (let y = 0; y < size; y++) for (let i = (size - 1 - y) * size * 4, o = y * size * 4, end = o + size * 4; o < end; i += 4, o += 4) {
+      const a = px[i + 3]; if (!a) continue
+      const k = 255 / a; q[o] = px[i] * k; q[o + 1] = px[i + 1] * k; q[o + 2] = px[i + 2] * k; q[o + 3] = a
+    }
+    g.putImageData(out, 0, 0)
   }
 
   poseUniforms(u, s) {
@@ -197,11 +241,15 @@ export class Renderer {
     gl.uniform4fv(u.uMouth, s.mouth); gl.uniform3fv(u.uDims, s.dims); gl.uniform2fv(u.uKinds, s.kinds); if (u.uFaceFx) gl.uniform4fv(u.uFaceFx, s.faceFx)
   }
 
-  draw(s) {
-    const gl = this.gl, P = this.p, m = this.shape(s.shape), [w, h] = [this.canvas.width, this.canvas.height], [a, b] = this.size
+  draw(s, out = this.screen) {
+    const gl = this.gl, P = this.p, m = this.shape(s.shape), { w, h } = out
+    const [cx, cy, W, H] = this.layers(out, s.bounds || [-1, -1, 1, 1]), { a, b } = out
+    // The same view, cut down to the layers.
+    const vp = new Float32Array(s.vp), kx = w / W, ky = h / H, ox = (w - 2 * cx) / W - 1, oy = (h - 2 * cy) / H - 1
+    for (let q = 0; q < 16; q += 4) { vp[q] = s.vp[q] * kx + s.vp[q + 3] * ox; vp[q + 1] = s.vp[q + 1] * ky + s.vp[q + 3] * oy }
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE)
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, this.field)
-    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, N, N, N, gl.RGBA, gl.FLOAT, s.fieldData)
+    if (this.fieldAt !== s.fieldAt || s.fieldAt === undefined) { gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, N, N, N, gl.RGBA, gl.FLOAT, s.fieldData()); this.fieldAt = s.fieldAt }
 
     // 1. bend the skin once, reuse it everywhere
     gl.useProgram(P.skin.p); this.poseUniforms(P.skin, s)
@@ -220,55 +268,63 @@ export class Renderer {
     gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0)
 
     // 3. how thick it is
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.thickFbo); gl.viewport(0, 0, a, b); gl.clear(gl.COLOR_BUFFER_BIT)
-    gl.useProgram(P.thick.p); gl.uniformMatrix4fv(P.thick.uVP, false, s.vp); gl.uniform3fv(P.thick.uCam, s.cam)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out.thickFbo); gl.viewport(0, 0, a, b); gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.useProgram(P.thick.p); gl.uniformMatrix4fv(P.thick.uVP, false, vp); gl.uniform3fv(P.thick.uCam, s.cam)
     gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0)
     gl.disable(gl.BLEND)
 
     // 4. its far side, with bubbles in between
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.depthFunc(gl.GREATER); gl.clearDepth(0)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.backFbo); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.useProgram(P.back.p); gl.uniformMatrix4fv(P.back.uVP, false, s.vp); this.faceUniforms(P.back, s)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out.backFbo); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.useProgram(P.back.p); gl.uniformMatrix4fv(P.back.uVP, false, vp); this.faceUniforms(P.back, s)
     gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0)
     gl.disable(gl.DEPTH_TEST); gl.cullFace(gl.BACK); gl.depthFunc(gl.LEQUAL); gl.clearDepth(1)
     if (s.bubbles > 0) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.insideFbo)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.insideFbo)
       gl.useProgram(P.bubble.p); this.poseUniforms(P.bubble, s)
-      gl.uniformMatrix4fv(P.bubble.uVP, false, s.vp); gl.uniform3fv(P.bubble.uCam, s.cam); gl.uniform3fv(P.bubble.uKey, s.key); gl.uniform1f(P.bubble.uAmount, s.bubbles)
+      gl.uniformMatrix4fv(P.bubble.uVP, false, vp); gl.uniform3fv(P.bubble.uCam, s.cam); gl.uniform3fv(P.bubble.uKey, s.key); gl.uniform1f(P.bubble.uAmount, s.bubbles)
       gl.bindVertexArray(m.bub); gl.drawElementsInstanced(gl.TRIANGLES, this.sphere.dotIdx.length, gl.UNSIGNED_SHORT, 0, m.bubbles)
     }
     gl.disable(gl.BLEND)
     const bind = (unit, t, mips) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); if (mips) gl.generateMipmap(gl.TEXTURE_2D) }
-    bind(1, this.thick); bind(2, this.back, true); bind(3, this.inside); bind(4, this.shadeTex, true)
+    bind(1, out.thick); bind(2, out.back, true); bind(3, out.inside); bind(4, this.shadeTex, true)
+    if (s.floor) {
+      gl.disable(gl.CULL_FACE); gl.bindFramebuffer(gl.FRAMEBUFFER, this.softFbo); gl.viewport(0, 0, 192, 192)
+      gl.useProgram(P.soft.p); gl.uniform1i(P.soft.uShade, 4); gl.uniform1f(P.soft.uHigh, s.foot[2])
+      gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.CULL_FACE); bind(6, this.softTex)
+    }
 
     const colour = u => { gl.uniform3fv(u.uColor, s.color); gl.uniform3fv(u.uColorB, s.colorB); gl.uniform3f(u.uBlend, s.bottom, s.height, s.blend); gl.uniform3fv(u.uBg, s.bg); gl.uniform1f(u.uDark, s.dark); gl.uniform1f(u.uClear, s.clear) }
     const mixed = m.bits[s.fill], pieces = mixed ? Math.round(mixed.count * s.amount) : 0
     if (pieces) {
-      const B = P.bit; this.bitTarget(w, h)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.bitFbo); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      const B = P.bit; this.bitTarget(out)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.bitFbo); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.useProgram(B.p); this.poseUniforms(B, s); colour(B)
-      gl.uniformMatrix4fv(B.uVP, false, s.vp); gl.uniform3fv(B.uCam, s.cam); gl.uniform3fv(B.uKey, s.key); gl.uniform3fv(B.uSun, s.sun)
-      gl.uniform1i(B.uThick, 1); gl.uniform2f(B.uRes, w, h); gl.uniform1f(B.uKind, s.fill === 'sprinkles' ? 2 : 1)
+      gl.uniformMatrix4fv(B.uVP, false, vp); gl.uniform3fv(B.uCam, s.cam); gl.uniform3fv(B.uKey, s.key); gl.uniform3fv(B.uSun, s.sun)
+      gl.uniform1i(B.uThick, 1); gl.uniform2f(B.uRes, W, H); gl.uniform1f(B.uKind, s.fill === 'sprinkles' ? 2 : 1)
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
       gl.bindVertexArray(mixed.vao); gl.drawElementsInstanced(gl.TRIANGLES, mixed.n, gl.UNSIGNED_SHORT, 0, pieces)
-      gl.disable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); bind(5, this.bits)
+      gl.disable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); bind(5, out.bits)
     }
 
     // 5. the picture
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    if (s.floor) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.BLEND)
+    // The floor is the first thing on an empty canvas, so fading it only takes a constant.
+    const ground = s.ground ?? 1
+    if (ground < 1) { gl.blendColor(0, 0, 0, Math.max(0, ground)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ZERO) } else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    if (s.floor && ground > 0) {
       const F = P.floor; gl.disable(gl.CULL_FACE)
-      gl.useProgram(F.p); colour(F); gl.uniform3fv(F.uColor, s.floorColor); gl.uniformMatrix4fv(F.uVP, false, s.vp); gl.uniform1f(F.uFloor, FLOOR); gl.uniform1i(F.uShade, 4)
+      gl.useProgram(F.p); colour(F); gl.uniform3fv(F.uColor, s.floorColor); gl.uniformMatrix4fv(F.uVP, false, s.vp); gl.uniform1f(F.uFloor, FLOOR); gl.uniform1i(F.uSoft, 6); gl.uniform4fv(F.uBox, s.floorBox || [-4.6, -3.4, 4.6, 3.4])
       gl.uniform4fv(F.uFoot, s.foot); gl.uniform3fv(F.uFootAt, s.off); gl.uniform2f(F.uYaw, Math.cos(s.yaw), Math.sin(s.yaw))
       gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.CULL_FACE)
     }
-    gl.enable(gl.DEPTH_TEST)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST)
     const jelly = u => {
       gl.useProgram(u.p); colour(u)
       gl.uniformMatrix4fv(u.uVP, false, s.vp); gl.uniform3fv(u.uCam, s.cam); gl.uniform3fv(u.uKey, s.key); gl.uniform3fv(u.uSun, s.sun)
-      gl.uniform2f(u.uRes, w, h); gl.uniform1i(u.uThick, 1); gl.uniform1i(u.uBack, 2); gl.uniform1i(u.uInside, 3); gl.uniform1i(u.uShade, 4)
+      gl.uniform2f(u.uRes, w, h); gl.uniform4f(u.uCrop, cx, cy, 1 / W, 1 / H); gl.uniform1i(u.uThick, 1); gl.uniform1i(u.uBack, 2); gl.uniform1i(u.uInside, 3); gl.uniform1i(u.uShade, 4)
       gl.uniform1f(u.uGloss, s.gloss); gl.uniform1f(u.uFloor, FLOOR); this.faceUniforms(u, s)
       gl.uniform1i(u.uBits, 5); gl.uniform1f(u.uHasBits, pieces ? 1 : 0)
     }

@@ -27,6 +27,7 @@
   "license": "MIT",
   "repository": "github:thapa/jelly-buddy",
   "scripts": {
-    "build": "npx --yes esbuild@0.25 embed/src/index.js --bundle --minify --format=esm --target=es2022 --outfile=dist/jelly.js --log-level=warning"
+    "build": "node build-worker.mjs && npx --yes esbuild@0.25 embed/src/index.js --bundle --minify --format=esm --target=es2022 --outfile=dist/jelly.js --log-level=warning",
+    "test": "node test-physics.mjs"
   }
 }

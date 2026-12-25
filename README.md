@@ -4,6 +4,10 @@ A soft 3D jelly character for any website. It watches the mouse, squishes when
 you poke it, and reacts to what people do on your page. One file, no other
 libraries.
 
+**[See it](https://thapa.github.io/jelly-buddy/)** · **[Make your own in the studio](https://thapa.github.io/jelly-buddy/studio/)**
+
+![A red jelly standing on the word jelly](web/public/share.jpg)
+
 ## Any website
 
 Paste this where the jelly should stand:
@@ -80,9 +84,30 @@ takes its place.
 
 ## Working on it
 
-`npm run build` makes `dist/jelly.js` from `src` (the character) and `embed`
-(the element for web pages).
+| Folder | What it is |
+|---|---|
+| `src` | The character: shapes, soft body, drawing. Plain WebGL 2, no libraries. |
+| `embed`, `react.js` | The `<jelly-buddy>` element and the React component. |
+| `dist` | The finished file that websites load. |
+| `web` | The landing page and the studio: Next.js, Tailwind, shadcn/ui, React Bits. |
+
+`npm run build` makes `dist/jelly.js`, and `npm test` checks the soft body.
+
+The site:
+
+```
+cd web
+npm install
+npm run dev            # http://localhost:3000
+npm run build:pages    # plain files in web/out, for GitHub Pages
+npm run pictures       # draws the ready-made characters and icons again
+```
 
 ## License
 
 MIT. Use it for anything, also in paid work.
+
+One folder is not covered by it: `web/src/components/react-bits` comes from
+[React Bits](https://reactbits.dev) and keeps
+[its own license](web/src/components/react-bits/LICENSE.md) (MIT with the Commons
+Clause). It is part of the site only, never of the character you put on yours.
