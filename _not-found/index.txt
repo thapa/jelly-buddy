@@ -1,29 +1,24 @@
 1:"$Sreact.fragment"
-2:"/jelly-buddy/_next/static/chunks/2rj8f0kjt_qsp.js"
-3:"/jelly-buddy/_next/static/chunks/0276vg-8d-7tv.js"
-4:I[88287,["$2","$3"],"default"]
-5:I[74895,["$2","$3"],"default"]
-6:"/jelly-buddy/_next/static/chunks/3f39a6zv6pr17.js"
-7:"/jelly-buddy/_next/static/chunks/2wesunjw6nmr_.js"
-8:"/jelly-buddy/_next/static/chunks/0xntux0hr5bgx.js"
-9:"/jelly-buddy/_next/static/chunks/2tatcqxa8x4ej.js"
-a:I[24668,["$2","$3","$6","$7","$8","$9"],"LostPage"]
-b:I[83798,["$2","$3"],"Toaster"]
-f:I[51858,["$2","$3"],"OutletBoundary"]
-10:"$Sreact.suspense"
-12:"ViewportBoundary"
-13:I[51858,["$2","$3"],"$12"]
-15:"MetadataBoundary"
-16:I[51858,["$2","$3"],"$15"]
-18:I[52576,["$2","$3"],"default",1]
-:HL["/jelly-buddy/_next/static/chunks/3fz-hddup_zpy.css","style"]
-:HL["/jelly-buddy/_next/static/chunks/0606jqwh6yen9.css","style"]
-d:X
-e:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","$La",null,{}],[["$","script","script-0",{"src":"/jelly-buddy/_next/static/chunks/3f39a6zv6pr17.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/jelly-buddy/_next/static/chunks/2wesunjw6nmr_.js","async":true,"nonce":"$undefined"}],["$","script","script-2",{"src":"/jelly-buddy/_next/static/chunks/0xntux0hr5bgx.js","async":true,"nonce":"$undefined"}],["$","script","script-3",{"src":"/jelly-buddy/_next/static/chunks/2tatcqxa8x4ej.js","async":true,"nonce":"$undefined"}]],["$","$Lf",null,{"children":["$","$10",null,{"name":"Next.MetadataOutlet","children":"$@11"}]}]]}],"p":false,"v":null}}]]
-c:[["children",{"s":"/_not-found","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L4",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L5",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$d"},"c":"$Qe"}]]
-0:{"P":null,"c":["","_not-found",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/jelly-buddy/_next/static/chunks/3fz-hddup_zpy.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/jelly-buddy/_next/static/chunks/0606jqwh6yen9.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","script","script-0",{"src":"/jelly-buddy/_next/static/chunks/2rj8f0kjt_qsp.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/jelly-buddy/_next/static/chunks/0276vg-8d-7tv.js","async":true,"nonce":"$undefined"}]],["$","html",null,{"lang":"en","className":"yeuzHW_variable KgEWsq_variable EU3qoa_variable","style":{"--background":"#fecd91","--foreground":"#4a0916","--card":"#fff4e7","--card-foreground":"#4a0916","--popover":"#fff4e7","--popover-foreground":"#4a0916","--primary":"#4a0916","--primary-foreground":"#fff5ea","--secondary":"#fee1bf","--secondary-foreground":"#4a0916","--muted":"#fee1bf","--muted-foreground":"#7e4045","--accent":"#fee1bf","--accent-foreground":"#4a0916","--border":"color-mix(in srgb, #4a0916 16%, transparent)","--input":"color-mix(in srgb, #4a0916 24%, transparent)","--ring":"#4a0916","--jelly":"#ff2f5b"},"suppressHydrationWarning":true,"children":["$","body",null,{"children":[["$","$L4",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L5",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","$La",null,{}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}],["$","$Lb",null,{"position":"top-center"}]]}]}]]}],"p":false,"v":null},"c":"$Qc"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L13",null,{"children":"$L14"}],["$","$L16",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$10",null,{"name":"Next.Metadata","children":"$L17"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$18",[["$","link","0",{"rel":"stylesheet","href":"/jelly-buddy/_next/static/chunks/3fz-hddup_zpy.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/jelly-buddy/_next/static/chunks/0606jqwh6yen9.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"97aQVFAk5xb25cEYnCRVH"}
-d:C
-14:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}]]
-19:I[49310,["$2","$3"],"IconMark"]
-11:null
-17:[["$","title","0",{"children":"Page not found · Jelly Lab"}],["$","meta","1",{"name":"description","content":"A soft 3D jelly character for your website. It watches the mouse, wobbles when you poke it and reacts to what people do. Free, one line of code."}],["$","meta","2",{"property":"og:title","content":"Put a little jelly on your website"}],["$","meta","3",{"property":"og:description","content":"A soft 3D jelly character for your website. It watches the mouse, wobbles when you poke it and reacts to what people do. Free, one line of code."}],["$","meta","4",{"property":"og:image","content":"https://thapa.github.io/jelly-buddy/share.jpg"}],["$","meta","5",{"property":"og:image:width","content":"1200"}],["$","meta","6",{"property":"og:image:height","content":"630"}],["$","meta","7",{"property":"og:image:alt","content":"A smiling red jelly standing on the word jelly"}],["$","meta","8",{"property":"og:type","content":"website"}],["$","meta","9",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","10",{"name":"twitter:title","content":"Put a little jelly on your website"}],["$","meta","11",{"name":"twitter:description","content":"A soft 3D jelly character for your website. It watches the mouse, wobbles when you poke it and reacts to what people do. Free, one line of code."}],["$","meta","12",{"name":"twitter:image","content":"https://thapa.github.io/jelly-buddy/share.jpg"}],["$","meta","13",{"name":"twitter:image:alt","content":"A smiling red jelly standing on the word jelly"}],["$","meta","14",{"name":"twitter:image:width","content":"1200"}],["$","meta","15",{"name":"twitter:image:height","content":"630"}],["$","link","16",{"rel":"icon","href":"/jelly-buddy/icon.png"}],["$","link","17",{"rel":"apple-touch-icon","href":"/jelly-buddy/apple-icon.png"}],["$","$L19","18",{}]]
+2:"/jelly-buddy/_next/static/chunks/3bscx2vcmotjn.js"
+3:"/jelly-buddy/_next/static/chunks/2g15h-5cbntsg.js"
+4:I[61729,["$2","$3"],"LostPage"]
+5:I[38030,["$2","$3"],""]
+7:I[88287,["$2","$3"],"default"]
+8:I[74895,["$2","$3"],"default"]
+b:I[51858,["$2","$3"],"OutletBoundary"]
+c:"$Sreact.suspense"
+e:"ViewportBoundary"
+f:I[51858,["$2","$3"],"$e"]
+11:"MetadataBoundary"
+12:I[51858,["$2","$3"],"$11"]
+14:I[52576,[],"default",1]
+:HL["/jelly-buddy/_next/static/chunks/2jlhhkdeex3bp.css","style"]
+:HL["/jelly-buddy/_next/static/chunks/357iniyhalgsl.css","style"]
+9:X
+a:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[null,null,["$","$Lb",null,{"children":["$","$c",null,{"name":"Next.MetadataOutlet","children":"$@d"}]}]]}],"p":false,"v":null}}]]
+6:[["children",{"s":"/_not-found","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L7",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L8",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$9"},"c":"$Qa"}]]
+0:{"P":null,"c":["","_not-found",""],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/jelly-buddy/_next/static/chunks/2jlhhkdeex3bp.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/jelly-buddy/_next/static/chunks/357iniyhalgsl.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","script","script-0",{"src":"/jelly-buddy/_next/static/chunks/3bscx2vcmotjn.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/jelly-buddy/_next/static/chunks/2g15h-5cbntsg.js","async":true,"nonce":"$undefined"}]],["$","html",null,{"lang":"en","data-type":"software","data-radius":"soft","data-buttons":"solid","data-motion":"","className":"a8Dj5W_variable p5Pzya_variable","suppressHydrationWarning":true,"children":[["$","head",null,{"children":["$","script",null,{"dangerouslySetInnerHTML":{"__html":"document.documentElement.classList.add('m-enter');setTimeout(function(){document.documentElement.classList.add('m-enter-done')},700)"}}]}],["$","body",null,{"children":[["$","$L4",null,{}],["$","$L5",null,{"type":"module","src":"/jelly-buddy/kit/motion.js","strategy":"afterInteractive"}]]}]]}]]}],"p":false,"v":null},"c":"$Q6"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$Lf",null,{"children":"$L10"}],["$","$L12",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$c",null,{"name":"Next.Metadata","children":"$L13"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$14",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"gRiaMLdN9RuOf35-_iabN"}
+9:C
+10:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]
+d:null
+13:[["$","title","0",{"children":"Page not found: Jelly Lab"}],["$","meta","1",{"name":"description","content":"This address leads nowhere."}],["$","meta","2",{"name":"robots","content":"noindex"}]]
