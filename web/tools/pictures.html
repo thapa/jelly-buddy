@@ -1,16 +1,15 @@
 <!doctype html><meta charset="utf-8"><title>Pictures</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&display=swap">
 <style>body{font:16px system-ui;background:#ccc}#stage{width:400px;height:400px}canvas,img{margin:4px}</style>
 <p id="say">Working…</p><canvas id="stage"></canvas><div id="out"></div>
 <script type="module">
-import { Jelly } from '/src/jelly.js'
+import { Jelly, hexToLinear } from '/src/jelly.js'
 import { decode } from '/src/character.js'
 import { shapeReady } from '/src/shape-data.js'
 import { readLogo } from '/src/read-logo.js'
 import { CANDY } from '/web/tools/candy.js'
+import { GLASSES, HATS, wearMesh } from '/src/wear.js'
 const { wall, night, day } = await (await fetch('/list')).json(), wait = ms => new Promise(r => setTimeout(r, ms))
 const save = async (name, canvas, type, q) => { out.append(canvas); const b = await new Promise(r => canvas.toBlob(r, type, q)); await fetch('/save/' + name, { method: 'POST', body: b }) }
-await document.fonts.load("100px 'Bagel Fat One'")
 await shapeReady('gumdrop'); const j = new Jelly(stage, { background: night, dark: true })
 const photo = async (look, size) => { let c; while (!(c = j.still(look, size))) await wait(30)
   // The picture arrives on the canvas a moment later.
@@ -18,23 +17,49 @@ const photo = async (look, size) => { let c; while (!(c = j.still(look, size))) 
   return c }
 await wait(500)
 const only = location.search.slice(1)
+if (only === 'home') {
+  // These stand on the floor, so they keep their colored shadow.
+  const photoOf = j.r.photo; j.r.photo = (o, ...rest) => photoOf.call(j.r, { ...o, floor: true }, ...rest)
+  const view = j.matrix; j.matrix = (cam, up, zoom) => view.call(j, cam, [up[0], up[1] * 0.8 + 0.07], zoom * 0.8) // room for it
+  j.set({ background: '#ffffff', dark: false }); await wait(300)
+  // Cut to what can be seen; the last trace of a shadow goes, so no edge shows on white.
+  const trim = c => { const g = c.getContext('2d'), n = c.width, d = g.getImageData(0, 0, n, n), p = d.data; let l = n, t = n, r = 0, b = 0
+    for (let i = 3; i < p.length; i += 4) { p[i] = Math.max(0, Math.round((p[i] - 9) * 255 / 246)); if (p[i]) { const x = (i >> 2) % n, y = (i >> 2) / n | 0; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y) } }
+    const o = Object.assign(document.createElement('canvas'), { width: r - l + 1, height: b - t + 1 }); o.getContext('2d').putImageData(d, -l, -t); return o }
+  // Another cut means other sizes: CREW in landing.tsx and .crew__one in home.css. crew-red.webp is a shot of the live jelly there.
+  const crew = { star: 'shape=star&color=ff8420&fill=sprinkles&mouth=grin', kitty: 'shape=kitty&color=1fa2ff&mouth=cat', drop: 'shape=droplet&color=35c948', flower: 'shape=flower&color=ffc91f' }
+  for (const [name, look] of Object.entries(crew)) await save(`home/crew-${name}.webp`, trim(await photo(decode(look), 640)), 'image/webp', 0.84)
+}
 if (!only) for (const [i, [, look]] of wall.entries()) await save(`wall/${i}.webp`, await photo(decode(look), 380), 'image/webp', 0.86)
 j.set({ background: day.page, dark: false }); await wait(300)
 if (!only) {
 await save('icon.png', await photo({ color: '#ff2f5b' }, 96), 'image/png')
 const sheet = (w, h) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d'); g.fillStyle = day.page; g.fillRect(0, 0, w, h); return [c, g] }
 { const [c, g] = sheet(180, 180); g.drawImage(await photo({ color: '#ff2f5b' }, 300), 14, 12, 152, 152); await save('apple-icon.png', c, 'image/png') }
-{ // the first screen of the site, in small
-  const [c, g] = sheet(1200, 630), S = 420, x = 220, base = 516; g.fillStyle = day.ink
-  g.font = `${S}px 'Bagel Fat One'`; g.fillText('jelly', x, base); g.font = `${S * 0.165}px 'Bagel Fat One'`; g.fillText('Put a little', x + S * 0.88, 148); g.font = `${S * 0.125}px 'Bagel Fat One'`; g.fillText('on your website.', x + S * 0.285, base + 65)
-  const w = 330; g.drawImage(await photo({ color: '#ff2f5b' }, 800), x + S * 0.518 - w / 2, base - S * 0.531 - w * 0.905, w, w); await save('share.jpg', c, 'image/jpeg', 0.88)
-}
 }
 if (!only || only === 'play') for (const [name, { svg, puff, face }] of Object.entries(CANDY)) {
   const image = new Image(); image.src = 'data:image/svg+xml,' + encodeURIComponent(svg); await image.decode()
   const c = Object.assign(document.createElement('canvas'), { width: 1000, height: 1000 }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0, 1000, 1000)
   const { solid, thin, ...look } = readLogo(g.getImageData(0, 0, 1000, 1000), false, 1)
   await save(`play/${name}.webp`, await photo({ shape: 'logo', ...look, puff, clear: 0.6, face: face ? 'on' : 'off', ...face }, face ? 420 : 300), 'image/webp', 0.88)
+}
+// Hats and glasses alone, with nobody in them.
+if (!only || only === 'play' || only === 'wear') {
+  while (!j.r.dressing()) await wait(30)
+  const { photo: photoOf, shape: shapeOf } = j.r; j.r.shape = function (name) { return { ...shapeOf.call(this, name), n: 0 } }
+  for (const [kind, table] of Object.entries({ hat: HATS, glasses: GLASSES })) for (const [name, w] of Object.entries(table)) {
+    const { data } = wearMesh(kind, name), gap = kind === 'hat' ? 0 : 1.42, yaw = kind === 'hat' ? { crown: 0.3, cowboy: 0.35, bow: -0.15, flower: 0.1 }[name] ?? 0.4 : 0.32, pitch = kind === 'hat' ? 0.2 : 0.1, roll = { party: -0.12, wizard: -0.06, bow: -0.1, beanie: -0.1, chef: -0.1, crown: -0.08 }[name] || 0
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll)
+    const turn = ([x, y, z]) => { [x, z] = [x * cy + z * sy, z * cy - x * sy]; [y, z] = [y * cp - z * sp, z * cp + y * sp]; return [x * cr + y * sr, y * cr - x * sr, z] }
+    const lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < data.length; i += 14) { const p = turn([data[i] + gap * data[i + 13], data[i + 1], data[i + 2]]); p.forEach((v, c) => { lo[c] = Math.min(lo[c], v); hi[c] = Math.max(hi[c], v) }) }
+    j.r.photo = function (o, ...rest) {
+      const cam = j.camera(1), half = cam.tan * cam.dist, k = 1.8 * half / Math.max(hi[0] - lo[0], hi[1] - lo[1]), mid = lo.map((v, c) => (v + hi[c]) / 2), at = [0, 0.02, 0], col = v => turn(v).map(c => c * k)
+      const [X, Y, Z] = [col([1, 0, 0]), col([0, 1, 0]), col([0, 0, 1])]
+      return photoOf.call(j.r, { ...o, vp: j.matrix(cam, [0, 0], 1), cam: cam.eye, color: [0.8, 0.8, 0.8], height: 0.01, off: [0, -9, 0], wear: [{ kind, name, at: new Float32Array([...X, 0, ...Y, 0, ...Z, 0, ...at.map((v, c) => v - mid[c] * k), 1]), form: [gap, 0, 0, 0], dye: hexToLinear(w.color), lens: w.lens ? [...hexToLinear(w.lens[0]), w.lens[1]] : [1, 1, 1, 0] }] }, ...rest)
+    }
+    let c; while (!(c = j.still({ hat: 'none', glasses: 'none' }, 300))) await wait(30)
+    await wait(350); await save(`play/wear-${name}.webp`, c, 'image/webp', 0.9)
+  }
 }
 j.destroy(); say.textContent = 'Done'; window.done = true
 </script>

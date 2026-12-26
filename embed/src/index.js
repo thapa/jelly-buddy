@@ -12,7 +12,7 @@ const STYLE = `<style>
 :host([hidden]){display:none}
 canvas{position:absolute;left:0;bottom:0;width:100%;height:${100 * (1 + ABOVE)}%;pointer-events:none;-webkit-mask:var(--m);mask:var(--m);-webkit-mask-composite:source-in;mask-composite:intersect;
 --m:linear-gradient(90deg,#0000,#000 9%,#000 91%,#0000),linear-gradient(#0000,#000 5%,#000 ${(100 - 12 / (1 + ABOVE)).toFixed(2)}%,#0000)}
-i{position:absolute;left:50%;bottom:22%;width:calc(50%*var(--s));height:calc(48%*var(--s));transform:translateX(-50%);border-radius:44%;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+i{position:absolute;left:50%;bottom:22%;width:calc(50%*var(--s));height:calc(48%*var(--s) + var(--h,0%));transform:translateX(-50%);border-radius:44%;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 b{position:absolute;left:50%;bottom:24%;width:62%;height:56%;transform:translateX(-50%);border-radius:48% 48% 26% 26%;background:var(--c)}
 svg{position:absolute;left:50%;bottom:24%;width:62%;transform:translateX(-50%)}
 </style>`
@@ -32,7 +32,7 @@ function clean(o, host) {
     else if (!f) continue
     else if (f.choices) f.choices.includes(v) ? out[k] = v : console.warn(`jelly-buddy: no ${k} called "${v}". Try ${[...new Set(f.choices)].join(', ')}.`)
     else if (f.ok) v === '' || (String(v).length <= f.most && f.ok.test(v)) ? out[k] = String(v) : console.warn(`jelly-buddy: that is not a ${k} from the studio.`)
-    else if (f.color) { const c = hex(v); c || (k === 'color2' && v === '') ? out[k] = c || '' : console.warn(`jelly-buddy: "${v}" is not a color.`) }
+    else if (f.color) { const c = hex(v); c || (f.start === '' && v === '') ? out[k] = c || '' : console.warn(`jelly-buddy: "${v}" is not a color.`) }
     else if (v !== '' && Number.isFinite(+v)) out[k] = clamp(+v, ...(WIDER[k] || [f.lo, f.hi]))
   }
   if (out.background && !('dark' in out)) out.dark = brightness(out.background) < 0.16

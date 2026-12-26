@@ -1,6 +1,6 @@
 // Everything that happens in the playground, apart from the page around it: what
 // the jelly tells becomes sound and sparks, fruit goes in, bubbles come out.
-import { START, decode, encode, makePlaymate, surprise, type Character, type Playmate } from '@/lib/engine'
+import { START, WEAR_NAMES, decode, encode, makePlaymate, surprise, type Character, type Playmate } from '@/lib/engine'
 import { tokens, wrapper } from '@/lib/flavour'
 import { Effects } from './fx'
 import { Sounds } from './sounds'
@@ -10,7 +10,9 @@ export const FRUIT = [
   { name: 'apple', label: 'Green apple', color: '#4fcf3a' }, { name: 'blueberry', label: 'Blueberry', color: '#2f6bff' }, { name: 'grape', label: 'Grapes', color: '#9448ff' },
 ] as const
 export type Fruit = (typeof FRUIT)[number]
-export type Look = { color: string; night: boolean }
+export type Garment = { kind: 'hat' | 'glasses'; name: string; label: string }
+export const CLOTHES: Garment[] = (['hat', 'glasses'] as const).flatMap(kind => Object.entries(WEAR_NAMES[kind]).filter(([n]) => n !== 'none').map(([name, label]) => ({ kind, name, label })))
+export type Look = { color: string; night: boolean; hat: string; glasses: string }
 
 // Day follows the jelly's own colour. Night is always the same deep, friendly blue.
 const NIGHT = '#2a2f6e'
@@ -31,7 +33,7 @@ export class Toy {
   onsky?: (x: number, y: number) => boolean
 
   constructor(private stage: HTMLElement, canvas: HTMLCanvasElement, sparks: HTMLCanvasElement, private onlook: (l: Look) => void, private done: (problem: string) => void) {
-    this.now = recall(); onlook({ color: this.now.color, night: false })
+    this.now = recall(); onlook(this.look())
     this.fx = new Effects(sparks, () => this.sounds.bubble())
     makePlaymate(canvas, { ...this.now, background: this.page(), ...this.place() }).then(j => {
       if (this.over) return j.destroy()
@@ -42,16 +44,22 @@ export class Toy {
   close() { this.over = true; this.timers.forEach(clearTimeout); this.sounds.close(); this.jelly?.destroy(); this.jelly = null }
   private later(ms: number, f: () => void) { const t = setTimeout(() => { this.timers.delete(t); if (!this.over) f() }, ms); this.timers.add(t) }
 
+  private look(): Look { return { color: this.now.color, night: this.night, hat: this.now.hat, glasses: this.now.glasses } }
   private page() { return this.night ? NIGHT : wrapper(this.now.color).page }
-  private paint(patch: Record<string, unknown> = {}) { this.jelly?.set({ ...patch, background: this.page(), dark: this.night }); this.onlook({ color: this.now.color, night: this.night }) }
+  private paint(patch: Record<string, unknown> = {}) { this.jelly?.set({ ...patch, background: this.page(), dark: this.night }); this.onlook(this.look()) }
   private keep() { try { localStorage.setItem(KEEP, encode(this.now)) } catch {} }
 
+  private tray = 0; private moving = false
+  private trayTo() { return parseFloat(getComputedStyle(this.stage).getPropertyValue('--tray')) || 130 }
   // The jelly stands on the hill, above the tray, with air around it to fly through.
   private place() {
-    const r = this.stage.getBoundingClientRect(), tray = parseFloat(getComputedStyle(this.stage).getPropertyValue('--tray')) || 130, half = Math.max(2.5, (2.15 * r.height) / r.width), feet = (tray + Math.max(36, r.height * 0.085)) / r.height
+    const r = this.stage.getBoundingClientRect(), tray = this.tray ||= this.trayTo(), half = Math.max(2.5, (2.15 * r.height) / r.width), feet = (tray + Math.max(36, r.height * 0.085)) / r.height
     return { room: [1, Math.min(1, 1.36 / half)], shift: [0, 2 * (feet - 0.5) + 1.02 / half] }
   }
-  fit() { this.fx.fit(); if (this.jelly) { this.jelly.rect = null; this.jelly.set(this.place()) } }
+  fit() { this.tray = 0; this.fx.fit(); if (this.jelly) { this.jelly.rect = null; this.jelly.set(this.place()) } }
+
+  /** The tray got higher or lower: the jelly glides along. */
+  settle() { this.moving = true }
 
   private splash(x: number, y: number, n: number, power = 1) { this.fx.burst('drop', x, y, n, [this.now.color, pale(this.now.color)], power) }
   private frame = () => {
@@ -59,6 +67,7 @@ export class Toy {
     const t = performance.now(), dt = Math.min(0.05, (t - (this.last || t)) / 1000); this.last = t
     // The graphics card may still be getting ready. Only then is there something to show.
     if (!this.seen && j.r.ready()) { this.seen = true; this.done('') }
+    if (this.moving) { const to = this.trayTo(), far = to - this.tray; this.tray = Math.abs(far) < 0.5 ? to : this.tray + far * (1 - Math.exp(-dt * 11)); this.moving = this.tray !== to; j.set(this.place()) }
     this.fx.step(dt, j.where()); this.sounds.stretch(j.stretch, dt)
     if (this.hungry) j.offer(this.hungry.x, this.hungry.y)
     // It follows the nearest bubble with its eyes.
@@ -73,6 +82,8 @@ export class Toy {
       case 'pop': s.pop(); break
       case 'throw': s.fly(n); break
       case 'bump': { s.bump(n); const w = j.where(), side = b as number; this.splash(w.x + side * w.rx, side ? w.y : w.y - w.ry, 8, 1.1); break }
+      case 'toss': s.toss(); break
+      case 'hat': { s.hat(n); const [x, y] = j.wearAt('hat'); this.fx.burst('star', x, y, n > 0.3 ? 7 : 4, RAINBOW, 0.8); break }
       case 'tickle': s.giggle(!!a); if (a) { const w = j.where(); this.fx.burst('heart', w.x, w.y - w.ry * 0.6, 4, ['#ff5a8a', '#ff9ec0']) } break
       case 'chew': { s.chew(n); const [x, y] = j.mouthAt(); this.fx.burst('drop', x, y, 6, [this.taste], 0.6); break }
       case 'swallow': { s.swallow(); this.now = { ...this.now, color: a as string, color2: '' }; this.paint(); this.keep(); const w = j.where(); this.fx.burst('heart', w.x, w.y - w.ry * 0.5, 6, ['#ff5a8a', '#ff9ec0', '#fff']); break }
@@ -97,6 +108,18 @@ export class Toy {
   }
   mouth() { return this.jelly?.mouthAt() }
   eat(fruit: Fruit) { this.hungry = null; const j = this.jelly; if (!j) return; if (this.night) this.day(); this.taste = fruit.color; j.eat(fruit.color) }
+
+  /** Something to wear in the hand: near enough to be put on? */
+  fits(at: { x: number; y: number }) { return !!this.jelly?.fits(at.x, at.y) }
+  wearing(g: Garment) { return this.now[g.kind] === g.name }
+  wearAt(g: Garment) { return this.jelly?.wearAt(g.kind) }
+  /** Puts it on. What it wears already comes off. */
+  wear(g: Garment) {
+    const j = this.jelly; if (!j) return
+    const off = this.wearing(g), patch = { [g.kind]: off ? 'none' : g.name, [g.kind + 'Color']: '' }
+    this.now = { ...this.now, ...patch }; this.paint(patch); this.keep()
+    if (off) this.sounds.bare(); else { this.sounds.wear(); if (!this.night) j.feel('happy', 1.4); if (g.kind === 'glasses') { const [x, y] = j.wearAt('glasses'); this.fx.burst('star', x, y, 6, RAINBOW, 0.8) } }
+  }
 
   sleep(on: boolean) { if (on === this.night || !this.jelly) return; if (on) { this.night = true; this.fx.bubbles.slice().forEach(b => this.fx.pop(b)); this.jelly.nap(true); this.sounds.lullaby(); this.paint() } else { this.jelly.nap(false); this.day() } }
   private day() { if (!this.night) return; this.night = false; this.sounds.wakeUp(); this.paint() }

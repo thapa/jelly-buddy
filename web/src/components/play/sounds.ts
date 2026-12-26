@@ -97,6 +97,11 @@ export class Sounds {
   fly(speed: number) { if (!this.ready() || speed < 2.5) return; const k = Math.min(1, speed / 11); this.noise([420, 1500, 500], 0.42, 0.18 * k, { attack: 0.08, q: 1.6 }); if (speed > 4.5) this.voice([560, 820, 760, 600], 0.62, 0.2 * k, 'i', 'e', 0.03, 0.06) }
   bump(hit: number) { if (!this.ready()) return; const k = Math.min(1, hit / 10); this.spring(any(250, 330), 0.4, 0.1 + 0.16 * k, 0.36); this.tone([170, 70], 0.13, 0.3 * k); this.noise([700, 240], 0.1, 0.2 * k) }
   land(hit: number) { if (!this.ready() || hit < 1.7) return; const k = Math.min(1, (hit - 1.2) / 8); this.tone([150, 58], 0.17, 0.12 + 0.36 * k); this.noise([620, 210], 0.12, 0.05 + 0.2 * k); if (hit > 4) this.spring(any(150, 190), 0.42, 0.13 * k, 0.3, 0.03) }
+  /** Something to wear goes on, comes off, flies up, or lands on the head. */
+  wear() { if (!this.ready()) return; this.noise([700, 2600], 0.13, 0.13, { attack: 0.03 }); [7, 12].forEach((n, i) => this.bell(n, 0.08, 0.2 + i * 0.09, 0.5)) }
+  bare() { if (!this.ready()) return; this.tone([330, 720], 0.12, 0.24); this.noise([1800, 700], 0.08, 0.1) }
+  toss(high = 0.6) { if (!this.ready()) return; this.tone([430, 900 + 500 * Math.min(1, high), 640], 0.5, 0.11, { attack: 0.03, type: 'triangle' }); this.noise([900, 2400], 0.16, 0.08, { attack: 0.04 }) }
+  hat(high: number) { if (!this.ready()) return; this.tone([240, 120], 0.12, 0.26); this.noise([900, 380], 0.09, 0.14); if (high > 0.3) this.spring(any(300, 360), 0.3, 0.09, 0.25, 0.03) }
   giggle(yes: boolean) {
     if (yes === this.laughing) return; this.laughing = yes
     const go = () => {

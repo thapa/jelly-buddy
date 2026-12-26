@@ -1,55 +1,60 @@
 'use client'
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { CodeIcon } from 'lucide-react'
-import { CodeBlock } from '@/components/code'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { decode, type Character } from '@/lib/engine'
-import { tokens, wrapper } from '@/lib/flavour'
-import { addJob, jelly, type Job } from '@/lib/journey'
-import { snippets } from '@/lib/snippets'
-import { cn } from '@/lib/utils'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { decode, encode, type Character } from '@/lib/engine'
+import { copyText } from '@/lib/copy'
+import { tint } from '@/lib/flavour'
+import { addJob, type Job } from '@/lib/journey'
 
+export const BASE = process.env.NEXT_PUBLIC_BASE || ''
 /** The character somebody brought along from the studio, if any. It then plays every part. */
 export const Own = createContext<Character | null>(null)
+export const useStudioLink = (look?: string) => { const own = useContext(Own); return `${BASE}/studio/${look ? '#v=1&' + look : own ? '#' + encode(own) : ''}` }
 
-// Each band of the page is wrapped in its own flavour, and has its own jelly.
-export function Band({ name, look, dark = false, turn = false, className, children, ...rest }: { name?: string; look: string; dark?: boolean; turn?: boolean } & React.ComponentProps<'section'>) {
-  const own = useContext(Own), c = own || decode(look), shift = own && turn ? -60 : 55
-  return (
-    <section data-stop={name} data-look={look} data-bg={wrapper(c.color, dark, shift).page} data-dark={dark ? 1 : 0} style={tokens(c.color, dark, shift)} className={cn('relative bg-background text-foreground', dark && 'night', className)} {...rest}>
-      {children}
-    </section>
-  )
+/** A section the travelling jelly stops at. `ground` is what it stands in front of; without one, its own pale tint. */
+export function Stop({ name, look, ground, dark = false, mine = true, as: Tag = 'section', children, style, ...rest }: { as?: 'section' | 'footer'; name: string; look: string; ground?: string; dark?: boolean; mine?: boolean } & React.ComponentProps<'section'>) {
+  const own = useContext(Own), color = (mine && own ? own : decode(look)).color, pale = tint(color, dark)
+  return <Tag data-stop={name} data-look={look} data-bg={ground || pale} data-dark={dark ? 1 : 0} data-own={mine ? undefined : 'no'} style={{ '--tint': pale, '--jelly': color, ...style } as React.CSSProperties} {...rest}>{children}</Tag>
 }
 /** The place where the jelly stands: as wide as the jelly, with its feet on the lower edge. */
-export const Slot = ({ className, style }: { className?: string; style?: React.CSSProperties }) => <div data-slot-for-jelly aria-hidden className={className} style={style} />
-export const Wide = ({ className, ...props }: React.ComponentProps<'div'>) => <div className={cn('mx-auto w-full max-w-[1240px] px-5 md:px-12', className)} {...props} />
-export const Title = ({ className, ...props }: React.ComponentProps<'h2'>) => <h2 className={cn('text-[clamp(42px,5.9vw,84px)] leading-[.94] tracking-[-.01em]', className)} {...props} />
-export const Say = ({ className, ...props }: React.ComponentProps<'p'>) => <p className={cn('max-w-[34ch] text-lg leading-normal md:text-xl', className)} {...props} />
+export const Slot = ({ className = '', say }: { className?: string; say?: string }) => <i data-slot-for-jelly {...(say ? { role: 'img', 'aria-label': say } : { 'aria-hidden': true })} className={`slot ${className}`} />
 
 export function useJob(name: string, make: () => Job) {
   const first = useRef(make)
   useEffect(() => addJob(name, first.current()), [name])
 }
 
-export function SeeCode({ job, look }: { job: keyof typeof snippets & string; look: string }) {
-  const own = useContext(Own), [open, setOpen] = useState(false), who = own || decode(look), code = snippets[job]
+// Comments a little quieter, text in quotes a little brighter. That is all code needs here.
+const paint = (code: string) => code.split(/((?:^|(?<=\s))\/\/ .*|"[^"\n]*"|'[^'\n]*')/gm).map((part, i) => i % 2 ? <span key={i} className={part.startsWith('//') ? 'code__note' : 'code__text'}>{part}</span> : part)
+
+export function Code({ code, onCopy, label = 'Copy code' }: { code: string; onCopy?: () => void; label?: string }) {
+  const [state, setState] = useState<'' | 'ok' | 'no'>(''), pre = useRef<HTMLPreElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const painted = useMemo(() => paint(code), [code])
+  const copy = async () => {
+    const ok = await copyText(code, pre.current?.parentElement || undefined)
+    // Where copying is blocked, the code is left selected for the keyboard.
+    if (!ok && pre.current) getSelection()?.selectAllChildren(pre.current)
+    setState(ok ? 'ok' : 'no'); clearTimeout(timer.current); timer.current = setTimeout(() => setState(''), 2000); if (ok) onCopy?.()
+  }
   return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}><CodeIcon />See the code</Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent style={tokens(who.color)}>
-          <div className="grid gap-2"><DialogTitle>This is all it takes</DialogTitle><DialogDescription>The same thing twice: once for any page, once for React.</DialogDescription></div>
-          <Tabs defaultValue="html" className="min-w-0 gap-4">
-            <TabsList aria-label="Language"><TabsTrigger value="html">HTML</TabsTrigger><TabsTrigger value="react">React</TabsTrigger></TabsList>
-            <TabsContent value="html" className="min-w-0"><CodeBlock code={code.html(who)} onCopy={() => jelly.react('happy', 1.4)} /></TabsContent>
-            <TabsContent value="react" className="min-w-0"><CodeBlock code={code.react(who)} onCopy={() => jelly.react('happy', 1.4)} /></TabsContent>
-          </Tabs>
-        </DialogContent>
-      </Dialog>
-    </>
+    <div className={code.includes('\n') ? 'code' : 'code code--line'} data-ui="code">
+      <pre ref={pre} tabIndex={0} aria-label="Code">{painted}</pre>
+      <button type="button" className="code__copy" onClick={copy}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{state === 'ok' ? <path d="m3 8.5 3.2 3.2L13 4.8" /> : <><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" /><path d="M10.5 3.2v-.1A1.6 1.6 0 0 0 9 2.5H4.1a1.6 1.6 0 0 0-1.6 1.6V9a1.6 1.6 0 0 0 .7 1.4" /></>}</svg>
+        <span aria-live="polite">{state === 'ok' ? 'Copied' : state === 'no' ? 'Selected, copy it' : label}</span>
+      </button>
+    </div>
+  )
+}
+export const Arrow = () => <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path className="m-arrow__stem" d="M1 6h8" /><path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
+
+/** Tabs that are worked with the arrow keys, as screen readers expect. */
+export function TabList({ label, id, names, on, pick }: { label: string; id: string; names: string[]; on: number; pick: (i: number) => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  const go = (i: number) => { const n = (i + names.length) % names.length; pick(n); row.current?.querySelectorAll<HTMLElement>('[role=tab]')[n]?.focus() }
+  return (
+    <div ref={row} className="tabs" role="tablist" aria-label={label} onKeyDown={e => { const step = { ArrowRight: on + 1, ArrowDown: on + 1, ArrowLeft: on - 1, ArrowUp: on - 1, Home: 0, End: names.length - 1 }[e.key]; if (step !== undefined) { e.preventDefault(); go(step) } }}>
+      {names.map((n, i) => <button key={n} type="button" role="tab" id={`${id}-tab-${i}`} aria-controls={`${id}-panel`} aria-selected={on === i} tabIndex={on === i ? 0 : -1} className="tab" onClick={() => pick(i)}>{n}</button>)}
+    </div>
   )
 }

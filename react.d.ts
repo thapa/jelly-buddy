@@ -25,6 +25,10 @@ export interface JellyProps extends Omit<HTMLAttributes<HTMLDivElement>, 'color'
   eyes?: 'glossy' | 'dots' | 'tall' | 'googly' | 'sparkle' | 'sleepy'
   mouth?: 'smile' | 'cat' | 'grin' | 'fang' | 'tongue' | 'tiny'
   face?: 'on' | 'off'
+  hat?: 'none' | 'party' | 'crown' | 'beanie' | 'chef' | 'cowboy' | 'wizard' | 'bow' | 'flower'
+  glasses?: 'none' | 'round' | 'shades' | 'heart' | 'star'
+  /** Any CSS color. Left out, the hat or the glasses keep the color they come in. */
+  hatColor?: string; glassesColor?: string
   nature?: 'friendly' | 'calm' | 'playful' | 'shy'
   tall?: number; wide?: number; deep?: number; size?: number
   faceSize?: number; faceX?: number; faceY?: number; eyeGap?: number; blush?: number

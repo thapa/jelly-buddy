@@ -1,6 +1,7 @@
 // Everything that makes one character, in one table. The studio, the undo
 // history, the share link and the embed all read this same list.
 import { SHAPES } from './shapes.js'
+import { GLASSES, HATS } from './wear.js'
 export { shapeId } from './logo.js'
 
 const pick = (start, ...choices) => ({ start, choices })
@@ -18,6 +19,7 @@ export const FIELDS = {
   eyes: pick('glossy', 'glossy', 'dots', 'tall', 'googly', 'sparkle', 'sleepy'),
   mouth: pick('smile', 'smile', 'cat', 'grin', 'fang', 'tongue', 'tiny'),
   face: pick('on', 'on', 'off'), faceSize: range(1, 0.4, 2.2), faceX: range(0, -0.9, 0.9), faceY: range(0, -0.9, 0.9), eyeGap: range(1, 0.75, 1.4), blush: range(1, 0, 1.6),
+  hat: pick('none', 'none', ...Object.keys(HATS)), hatColor: color(''), glasses: pick('none', 'none', ...Object.keys(GLASSES)), glassesColor: color(''), // no color: the one it comes in
   softness: range(0.5, 0, 1), wobble: range(0.55, 0, 1), clear: range(0.72, 0, 1), gloss: range(1, 0, 1.4), bubbles: range(1, 0, 1), light: range(-35, -120, 120),
   nature: pick('friendly', 'friendly', 'calm', 'playful', 'shy'),
 }
@@ -30,7 +32,7 @@ export function encode(c) {
   for (const [k, f] of Object.entries(FIELDS)) {
     if (c[k] === f.start || c[k] === undefined) continue
     if (['logo', 'inks', 'puff'].includes(k) && c.shape !== 'logo') continue
-    if ((k === 'blend' && !c.color2) || (k === 'amount' && c.fill === 'none')) continue // has no effect
+    if ((k === 'blend' && !c.color2) || (k === 'amount' && c.fill === 'none') || (k === 'hatColor' && c.hat === 'none') || (k === 'glassesColor' && c.glasses === 'none')) continue // has no effect
     out.push(k + '=' + (f.color ? c[k].slice(1) : f.choices || f.ok ? c[k] : +c[k].toFixed(f.hi > 10 ? 0 : 3)))
   }
   return out.join('&')
@@ -69,6 +71,7 @@ export function surprise(now = START, rnd = Math.random) {
     faceSize: near(0.92, 1.18), faceY: near(-0.05, 0.05), eyeGap: near(0.9, 1.15), blush: near(0.5, 1.4),
     softness: near(0.35, 0.7), wobble: near(0.4, 0.75), clear: near(0.5, 0.9), gloss: near(0.85, 1.15), bubbles: near(0.2, 1),
     nature: one(FIELDS.nature.choices),
+    hat: odds(0.4) ? one(Object.keys(HATS)) : 'none', glasses: odds(0.22) ? one(Object.keys(GLASSES)) : 'none',
     // A logo stays that logo, in its own colours. A picked face stays where it was put.
     logo: now.logo, inks: now.inks, puff: now.puff,
     ...(mark ? { shape: 'logo', color: now.color, color2: now.color2, blend: now.blend, face: now.face, faceSize: now.faceSize, faceX: now.faceX, faceY: now.faceY } : {}),

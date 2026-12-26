@@ -4,7 +4,7 @@ import { memo, useEffect, useRef } from 'react'
 import { RotateCcwIcon } from 'lucide-react'
 import ElasticSlider from '@/components/react-bits/ElasticSlider'
 import { Button } from '@/components/ui/button'
-import { FIELDS, SHAPE_NAMES, START, type Character } from '@/lib/engine'
+import { FIELDS, SHAPE_NAMES, START, WEAR_NAMES, type Character } from '@/lib/engine'
 import { COLORS } from '@/lib/flavour'
 import { cn } from '@/lib/utils'
 import { studio, useStudio } from './store'
@@ -14,6 +14,8 @@ const NAMES: Record<string, string> = {
   ...SHAPE_NAMES, none: 'Nothing', glitter: 'Glitter', sprinkles: 'Sprinkles', glossy: 'Glossy', dots: 'Dots', tall: 'Tall', googly: 'Googly', sparkle: 'Sparkle', sleepy: 'Sleepy',
   smile: 'Smile', cat: 'Cat', grin: 'Grin', fang: 'Fang', tongue: 'Tongue', tiny: 'Tiny',
 }
+
+const nameOf = (field: Key, v: string) => WEAR_NAMES[field]?.[v] || NAMES[v]
 
 /** A small photo of the character, taken between two frames once somebody can see it. */
 export const Picture = memo(function Picture({ tab, change, watch, close = false, size = 160, className }: { tab?: string; change: Record<string, unknown>; watch: Key[]; close?: boolean; size?: number; className?: string }) {
@@ -34,25 +36,25 @@ export const Picture = memo(function Picture({ tab, change, watch, close = false
   return <canvas ref={canvas} width={size} height={size} aria-hidden style={{ opacity: 0, scale: 0.7 }} className={cn('transition-[opacity,scale] duration-500 ease-boing', className)} />
 })
 
-const BODY = { tall: 1, wide: 1, deep: 1 }, PLAIN = { ...BODY, face: 'on', faceSize: 1, faceX: 0, faceY: 0, eyeGap: 1, blush: 1 }
+const BODY = { tall: 1, wide: 1, deep: 1, hat: 'none', glasses: 'none' }, PLAIN = { ...BODY, face: 'on', faceSize: 1, faceX: 0, faceY: 0, eyeGap: 1, blush: 1 }
 export const SKIN: Key[] = ['color', 'color2', 'blend']
 /** Everything that changes how a logo looks in a picture. */
 export const LOOK: Key[] = [...SKIN, 'shape', 'logo', 'inks', 'puff', 'eyes', 'mouth', 'face', 'faceSize', 'faceX', 'faceY']
 export const LOGO_TILE = { ...BODY, shape: 'logo', fill: 'none' }
 // One change per choice, made once, so the pictures know when nothing changed.
 const changes = new Map<string, Record<string, unknown>>()
-const changeFor = (key: Key, value: string) => { const id = key + value; if (!changes.has(id)) changes.set(id, { ...(key === 'fill' ? { ...BODY, amount: 0.8 } : key === 'shape' ? { ...PLAIN, fill: 'none' } : PLAIN), [key]: value }); return changes.get(id)! }
+const changeFor = (key: Key, value: string) => { const id = key + value; if (!changes.has(id)) changes.set(id, { ...(key === 'hat' || key === 'glasses' ? { ...BODY, fill: 'none', [key + 'Color']: '' } : key === 'fill' ? { ...BODY, amount: 0.8 } : key === 'shape' ? { ...PLAIN, fill: 'none' } : PLAIN), [key]: value }); return changes.get(id)! }
 
 export function Tiles({ tab, field, watch, close = false, named = false, className, after }: { tab: string; field: Key; watch: Key[]; close?: boolean; named?: boolean; className?: string; after?: () => void }) {
   const value = useStudio(s => s.now[field])
   return (
     <div className={cn('grid grid-cols-3 gap-2.5', className)}>
       {[...new Set(FIELDS[field].choices)].filter(v => v !== 'logo').map(v => (
-        <button key={v} type="button" title={named ? undefined : NAMES[v]} aria-label={NAMES[v]} aria-pressed={v === value}
-          onClick={() => { if (v === value) studio.jelly?.hop(0.6); else { if (field === 'shape') studio.shape(v); else studio.change({ [field]: v }); after?.() } }}
+        <button key={v} type="button" title={named ? undefined : nameOf(field, v)} aria-label={nameOf(field, v)} aria-pressed={v === value}
+          onClick={() => { if (v === value) studio.jelly?.hop(0.6); else { if (field === 'shape') studio.shape(v); else studio.change({ [field]: v, ...(field === 'hat' || field === 'glasses' ? { [field + 'Color']: '' } : {}) }); after?.() } }}
           className={cn('squish group well relative grid cursor-pointer place-items-center overflow-hidden rounded-xl outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:after:shadow-[inset_0_0_0_3px_var(--foreground)]', close ? 'aspect-3/2' : named ? 'aspect-[.9]' : 'aspect-square')}>
           <Picture tab={tab} change={changeFor(field, v)} watch={watch} close={close} className={cn('absolute inset-0 size-full object-cover group-hover:scale-108', named && 'h-[calc(100%-22px)] object-contain')} />
-          {named && <b className="absolute inset-x-0 bottom-2.5 text-center text-[13px] font-medium">{NAMES[v]}</b>}
+          {named && <b className="absolute inset-x-0 bottom-2.5 text-center text-[13px] font-medium">{nameOf(field, v)}</b>}
         </button>
       ))}
     </div>
@@ -69,7 +71,7 @@ export const Pot = ({ label, value, shown = value, pressed, onChange }: { label:
   </label>
 )
 
-export function Colors({ field, label }: { field: 'color' | 'color2'; label: string }) {
+export function Colors({ field, label }: { field: 'color' | 'color2' | 'hatColor' | 'glassesColor'; label: string }) {
   const value = useStudio(s => s.now[field]), own = !!value && !Object.values(COLORS).includes(value)
   return (
     <div role="group" aria-label={label} className="grid grid-cols-8 gap-1.5">

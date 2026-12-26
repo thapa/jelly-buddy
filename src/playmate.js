@@ -32,6 +32,7 @@ export class Playmate extends Jelly {
     // along instead of the jelly, so light and shadow always have it in their middle.
     this.px = 0; this.loose = ''; this.stepV = 0; this.rest = 0; this.wall = [-2, 2]; this.roof = 2
     this.tickle = 0; this.laughing = false; this.chew = -1; this.full = 0; this.fullness = 0; this.feelFor = 0; this.food = 0; this.stretch = 0
+    this.flick = [0.62, 0.66, 1] // a tap on the hat
     c.style.touchAction = 'none'
     on(c, 'pointerdown', e => { if (!e.button) { try { c.setPointerCapture(e.pointerId) } catch {} this.down(e.clientX, e.clientY, e.pointerId, e.pointerType !== 'mouse') } })
     on(window, 'pointermove', e => this.drag(e.clientX, e.clientY, e.pointerId, e.pointerType === 'mouse', e.target === c))
@@ -52,7 +53,7 @@ export class Playmate extends Jelly {
       return
     }
     // One finger turns it, another one touches it: touching wins.
-    const turning = this.spin; this.spin = null
+    const turning = this.spin, hat = this.closet.touched(x, y); this.spin = null
     this.ptr = { x, y, over: true, when: this.time }
     if (this.press(x, y, id)) {
       if (this.moodName === 'asleep') { this.nap(false); this.tell('wake') }
@@ -60,7 +61,7 @@ export class Playmate extends Jelly {
       this.tell('poke', this.high(this.grab.hit), 1, x, y)
       if (this.at[1] > 0.25 || this.loose) this.lift()
     } else if (turning) { this.spin = turning; this.ptr = { x: turning.px, y: turning.py, over: true, when: this.time } }
-    else { Object.assign(this.spin, { px: x, py: y }); if (this.tell('sky', x, y)) { this.spin = null; this.ptr = null } }
+    else { Object.assign(this.spin, { px: x, py: y }); if (hat || this.tell('sky', x, y)) { if (hat) this.tell('toss'); this.spin = null; this.ptr = null } }
   }
   drag(x, y, id, mouse, over) {
     const g = this.grab, s = this.spin, f = this.hands.get(id)
@@ -91,11 +92,16 @@ export class Playmate extends Jelly {
       const fast = hypot(this.v[0], this.v[1]), k = min(1.12, 11 / max(fast, 0.01))
       this.v[0] *= k; this.v[1] *= k; this.at[1] = max(this.at[1], 0.002)
       this.yawV = clamp(this.v[0] * 0.4, -4, 4)
+      this.hatOff(fast)
       this.tell('throw', fast)
     } else if (g) this.tell('release', g.mode, far)
     this.release(); this.hands.clear(); this.more = []
   }
   release(quiet) { if (quiet && this.hands) { this.hands.clear(); this.more = []; if (this.loose === 'held') this.loose = 'flying' } super.release(quiet) }
+
+  // Thrown hard, the hat flies off, turns over and comes back down onto the head.
+  // On a narrow screen there is no room for a run-up, so less is enough.
+  hatOff(power) { if (power > clamp((this.wall[1] - this.wall[0]) * 0.85, 1.5, 2.9) && this.closet.toss(min(1.25, 0.3 + power * 0.09), 0.62 + min(0.4, power * 0.04), this.v[0] > 0 ? 1 : -1)) this.tell('toss') }
 
   finger(x, y, pointer) {
     const hit = this.pick(x, y); if (!hit) return null
@@ -131,6 +137,10 @@ export class Playmate extends Jelly {
     const w = this.where(); return hypot((x - w.x) / w.rx, (y - w.y) / w.ry) < 1.25
   }
   open(on) { this.gape = on }
+  // Something to wear is held at this spot. Is it close enough to be put on? Above the head there is more room.
+  fits(x, y) { this.watch(x, y); const w = this.where(), up = (y - w.y) / w.ry; return hypot((x - w.x) / w.rx, up < 0 ? up / 1.6 : up) < 1.55 }
+  // Where a hat or glasses go.
+  wearAt(kind) { if (kind === 'hat') return this.onScreen(this.place([0, this.data.fine.top + 0.3, 0])); const f = this.faceOf(this.data, { ...this.opt, face: 'on' }, this.gaze); return this.onScreen(this.place([f[0], f[1], this.nose[2]])) }
   // Something worth looking at, like a bubble.
   watch(x, y) { if (!this.grab && !this.spin && !(this.food > 0)) this.ptr = { x, y, over: false, when: this.time - 3 } }
   // Round lips, for as long as it blows bubbles.
@@ -164,7 +174,7 @@ export class Playmate extends Jelly {
   update(dt) {
     const g = this.grab, ease = r => 1 - exp(-dt * r)
     // the room it has
-    const r = this.box(), w = this.wideness(), tall = this.height * this.scale(), y = FLOOR + this.at[1] + tall * 0.5, x0 = this.onScreen([0, y, 0])[0], unit = this.onScreen([1, y, 0])[0] - x0
+    const r = this.box(), w = this.wideness(), tall = (this.height + this.closet.tall) * this.scale(), y = FLOOR + this.at[1] + tall * 0.5, x0 = this.onScreen([0, y, 0])[0], unit = this.onScreen([1, y, 0])[0] - x0
     this.wall = [this.px + (r.left - x0) / unit + w, this.px + (r.right - x0) / unit - w]
     if (this.wall[0] > this.wall[1]) this.wall = [0, 0]
     // The higher it is, the nearer to the eye: so look for the height where its top meets the edge.
@@ -205,7 +215,7 @@ export class Playmate extends Jelly {
         if (this.full >= 5) this.burp = 1.25
       }
     }
-    if (this.burp > 0 && (this.burp -= dt) <= 0) { this.full = 0; this.feel('wide', 0.7); this.sV += 3; this.tell('burp') }
+    if (this.burp > 0 && (this.burp -= dt) <= 0) { this.full = 0; this.feel('wide', 0.7); this.sV += 3; this.closet.toss(0.5, 0.6); this.tell('burp') }
 
     // Thrown to one side, it hops back to the middle by itself.
     if (this.grab || this.loose || this.at[1] > 0 || this.jump) this.rest = 0
@@ -261,7 +271,7 @@ export class Playmate extends Jelly {
         this.px = side < 0 ? lo : hi
         if (v[0] * side > 0) {
           const hit = abs(v[0]); v[0] *= -0.74; this.yawV -= side * min(4, hit * 0.5)
-          if (hit > 0.8) { const f = min(0.3, hit * 0.04); this.dims[0] *= 1 - f; this.dims[1] *= 1 + f * 0.6; this.sV += min(3, hit * 0.35); this.tell('bump', hit, side) }
+          if (hit > 0.8) { const f = min(0.3, hit * 0.04); this.dims[0] *= 1 - f; this.dims[1] *= 1 + f * 0.6; this.sV += min(3, hit * 0.35); this.hatOff(hit * 1.08); this.tell('bump', hit, side) }
         }
       }
       if (at[1] > this.roof && v[1] > 0) { const hit = v[1]; at[1] = this.roof; v[1] *= -0.45; this.sV -= min(4, hit * 0.8); if (hit > 0.8) this.tell('bump', hit, 0) }

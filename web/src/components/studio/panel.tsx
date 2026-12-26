@@ -80,6 +80,14 @@ function SecondColor() {
   const flip = () => { const list = Object.values(COLORS), i = list.indexOf(studio.now.color); studio.change({ color2: studio.now.color2 ? '' : list[(i + 3) % list.length] }); studio.jolt() }
   return <Group title="Second color" side={<Switch checked={on} onCheckedChange={flip} aria-label="Second color" />}>{on && <><Colors field="color2" label="Second color" /><Slide field="blend" label="Where they meet" /></>}</Group>
 }
+// It comes in its own color; another one can be picked, and taken back.
+function Wear({ field, title }: { field: 'hat' | 'glasses'; title: string }) {
+  const on = useStudio(s => s.now[field] !== 'none'), dye = field === 'hat' ? 'hatColor' : 'glassesColor', dyed = useStudio(s => !!s.now[dye])
+  return <>
+    <Group title={title}><Tiles tab="wear" field={field} close={field === 'glasses'} watch={LOOK} /></Group>
+    {on && <Group title={title + ' color'} side={dyed && <Button variant="secondary" size="sm" onClick={() => studio.change({ [dye]: '' })}>Original color</Button>}><Colors field={dye} label={title + ' color'} /></Group>}
+  </>
+}
 function Amount() { return useStudio(s => s.now.fill) === 'none' ? null : <Slide field="amount" label="Amount" /> }
 function Natures() {
   const nature = useStudio(s => s.now.nature)
@@ -91,7 +99,7 @@ function Natures() {
   ))
 }
 
-const TABS = [['shape', 'Shape'], ['color', 'Color'], ['face', 'Face'], ['feel', 'Feel'], ['nature', 'Nature']] as const
+const TABS = [['shape', 'Shape'], ['color', 'Color'], ['face', 'Face'], ['wear', 'Wear'], ['feel', 'Feel'], ['nature', 'Nature']] as const
 export function Panel({ className }: { className?: string }) {
   const tab = useStudio(s => s.tab), page = 'no-scrollbar grid min-h-0 flex-1 content-start gap-7 overflow-y-auto overscroll-contain px-5 pt-5 pb-8 text-[15px] [&[hidden]]:hidden'
   return (
@@ -112,6 +120,10 @@ export function Panel({ className }: { className?: string }) {
       <TabsContent value="face" keepMounted className={page}>
         <FaceSwitch />
         <Placement />
+      </TabsContent>
+      <TabsContent value="wear" keepMounted className={page}>
+        <Wear field="hat" title="Hat" />
+        <Wear field="glasses" title="Glasses" />
       </TabsContent>
       <TabsContent value="feel" keepMounted className={page}>
         <Group title="Touch"><Slide field="softness" label="Softness" /><Slide field="wobble" label="Wobble" /></Group>

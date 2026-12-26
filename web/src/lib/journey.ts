@@ -10,25 +10,33 @@ const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t, clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const LEFT = Symbol('left')
 
-type Stop = { name: string; el: HTMLElement; slot: HTMLElement }
+type Stop = { readonly name: string; el: HTMLElement; readonly slot: HTMLElement }
 type Spot = { x: number; y: number; box: number }
 type Trip = { a: Spot; s: Stop; air: number; far: boolean; box: number; t: number; dressed: boolean }
 
 const jobs = new Map<string, Job>()
-let buddy: Buddy | null = null, here = '', turn = 0
+// At rest the jelly only answers: no hops, no swaying, no blinking by itself. Visitors who ask for less motion start here.
+let rest = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+let buddy: Buddy | null = null, here = '', turn = 0, tour: { refresh(name: string): void; restage(name: string): void; destroy(): void } | null = null
 
 export const jelly = {
   get here() { return here },
   get handle() { return buddy },
+  get rest() { return rest },
+  set rest(on: boolean) { rest = on; if (buddy?.jelly) buddy.jelly.calm = on; turn++; if (here) { jobs.get(here)?.leave?.(); jobs.get(here)?.enter?.() } },
   set mood(name: string) { if (buddy) buddy.mood = name },
   react(name: string, seconds?: number) { buddy?.react(name, seconds) },
   hop(power?: number) { buddy?.hop(power) },
   look(target: Element) { buddy?.look(target) },
+  /** The section it stands in has new colours or a new shape for it. */
+  refresh(name: string) { tour?.refresh(name) },
+  /** The section it stands in shows something else now: over to the new place. */
+  restage(name: string) { tour?.restage(name) },
 }
 export function addJob(name: string, job: Job) { jobs.set(name, job); return () => { if (jobs.get(name) === job) jobs.delete(name) } }
 // A little story that stops by itself once the jelly has moved on.
 export const story = (fn: (alive: Alive) => Promise<void>) => async () => {
-  const mine = ++turn, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const mine = ++turn, calm = rest
   const alive: Alive = async ms => { await wait(calm ? Math.min(ms, 300) : ms); if (mine !== turn) throw LEFT }
   try { await fn(alive) } catch (e) { if (e !== LEFT) throw e }
 }
@@ -38,11 +46,14 @@ export const interrupt = () => { turn++ }
 const BODY = 0.53, FOOT = 0.756
 
 export function startJourney(host: HTMLElement, own: Character | null) {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const stops: Stop[] = [...document.querySelectorAll<HTMLElement>('[data-stop]')].map(el => ({ name: el.dataset.stop!, el, slot: el.querySelector<HTMLElement>('[data-slot-for-jelly]')! }))
-  const look = (s: Stop) => ({ ...(own || decode(s.el.dataset.look || '')), size: 1, background: s.el.dataset.bg, dark: s.el.dataset.dark === '1' })
+  // A section can show one of several things, each with its own name and its own place for the jelly.
+  const stops: Stop[] = [...document.querySelectorAll<HTMLElement>('[data-stop]')].map(el => ({
+    el, get name() { return el.dataset.stop! },
+    get slot() { const all = [...el.querySelectorAll<HTMLElement>('[data-slot-for-jelly]')]; return all.find(s => s.offsetParent) || all[0] },
+  }))
+  const look = (s: Stop) => ({ ...((s.el.dataset.own !== 'no' && own) || decode(s.el.dataset.look || '')), size: 1, background: s.el.dataset.bg, dark: s.el.dataset.dark === '1' })
   const spot = (s: Stop): Spot => { const r = s.slot.getBoundingClientRect(); return { x: r.left + r.width / 2 + scrollX, y: r.bottom + scrollY, box: Math.round(s.slot.offsetWidth / BODY) } }
-  let stop = stops[0], next: Stop | null = null, since = 0, trip: Trip | null = null, still = false, now: Spot = { x: 0, y: 0, box: 0 }, dead = false
+  let stop = stops[0], next: Stop | null = null, since = 0, trip: Trip | null = null, still = false, now: Spot = { x: 0, y: 0, box: 0 }, dead = false, drawn = 0
 
   const put = (x: number, y: number, box: number) => {
     if (box !== now.box) host.style.width = box + 'px'
@@ -59,7 +70,7 @@ export function startJourney(host: HTMLElement, own: Character | null) {
 
   const travel = async (s: Stop) => {
     const j = buddy?.jelly; leave(); stop = s
-    if (calm || !j) {
+    if (rest || !j) {
       still = true; host.style.opacity = '0'; await wait(200); if (dead) return
       if (j) j.set(look(s)); else buddy?.set({ color: look(s).color })
       const b = spot(s); put(b.x, b.y, b.box); host.style.opacity = '1'; still = false; arrive(s); return settle()
@@ -71,6 +82,8 @@ export function startJourney(host: HTMLElement, own: Character | null) {
     j.release(true); j.at[1] = 0; j.v[1] = 0; j.jump = 0; j.hop(((air * 7.5) / 3.1) ** 2)
   }
   const frame = (j: Jelly) => {
+    if (drawn < 3 && ++drawn === 3) document.documentElement.dataset.jelly = 'live' // seen by now: the picture that stood in may go
+    if (rest) j.blinkIn = 9
     if (still) return
     if (!trip) {
       const b = spot(stop); put(b.x, b.y, b.box)
@@ -99,7 +112,7 @@ export function startJourney(host: HTMLElement, own: Character | null) {
     // Runs again if the graphics card was taken away and given back.
     onReady: (j: Jelly | null) => queueMicrotask(() => {
       if (dead) return; if (!j || !buddy) return settle()
-      trip = null; j.entrance = false; j.set({ ...look(stop) }); j.onframe = frame; j.onland = power => { if (!trip) jobs.get(here)?.land?.(power) }
+      trip = null; j.entrance = false; j.calm = rest; drawn = 0; j.set({ ...look(stop) }); j.onframe = frame; j.onland = power => { if (!trip) jobs.get(here)?.land?.(power) }
       arrive(stop)
       // The other flavours get ready while nobody is waiting for them.
       if (!own) prepare([...new Set(stops.map(s => decode(s.el.dataset.look || '').shape))])
@@ -107,9 +120,10 @@ export function startJourney(host: HTMLElement, own: Character | null) {
   }).then(b => { if (dead) return b.destroy(); buddy = b })
   addEventListener('scroll', settle, { passive: true }); addEventListener('resize', settle)
 
-  return {
+  return tour = {
     // Dress the jelly again, for instance after a section changed its colours.
-    refresh(name: string) { if (stop.name === name && !trip) { const { size: _, ...dress } = look(stop); buddy?.jelly?.set(dress) } },
-    destroy() { dead = true; removeEventListener('scroll', settle); removeEventListener('resize', settle); turn++; here = ''; buddy?.destroy(); buddy = null },
+    refresh(name: string) { if (stop.name === name && !trip) { const { size: _, ...dress } = look(stop); if (buddy?.jelly) buddy.jelly.set(dress); else buddy?.set({ color: dress.color }) } },
+    restage(name: string) { if (stop.name === name && !trip) travel(stop) },
+    destroy() { dead = true; delete document.documentElement.dataset.jelly; tour = null; removeEventListener('scroll', settle); removeEventListener('resize', settle); turn++; here = ''; buddy?.destroy(); buddy = null },
   }
 }

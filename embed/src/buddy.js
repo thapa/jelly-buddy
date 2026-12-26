@@ -86,6 +86,8 @@ class Buddy extends Jelly {
       this.carried = { x, y, u, vx, vy }
     } else this.carried = { x, y, u, vx: 0, vy: 0 }
 
+    // A hat can be touched too.
+    const hat = Math.round(this.closet.tall * this.opt.size / 0.0384); if (hat !== this.hatRoom) this.hit.style.setProperty('--h', (this.hatRoom = hat) + '%')
     if (this.until && this.time > this.until) { this.until = 0; super.mood(this.awake ? 'idle' : this.base) }
     if (this.awake && !this.until && !this.grab && this.time > this.awake) { this.awake = 0; super.mood(this.base) }
     super.update(dt)

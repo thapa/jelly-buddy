@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   env: { NEXT_PUBLIC_BASE: base },
   devIndicators: false,
+  // The landing page and the tools each have their own <html>, so the page for lost addresses brings one too.
+  experimental: { globalNotFound: true },
   turbopack: {
     root: path.join(__dirname, '..'), // the jelly itself lives next door, in ../src and ../embed
     rules: { '*.css': { loaders: ['@tailwindcss/turbopack'], as: '*.css' } },

@@ -2,6 +2,7 @@ import { sphereMesh } from './shapes.js'
 import { shapeData, prepareShape, shapeReady } from './shape-data.js'
 import { N } from './lattice.js'
 import { isLogo, paintLogo } from './logo.js'
+import { wearMesh } from './wear.js'
 import * as S from './shaders.js'
 
 const FLOOR = -1
@@ -70,6 +71,31 @@ export class Renderer {
     if (this.parallel && !gl.isContextLost() && all.some(([, p]) => !gl.getProgramParameter(p, this.parallel.COMPLETION_STATUS_KHR))) return false
     this.p = Object.fromEntries(all.map(([k, p]) => [k, finish(gl, p)]))
     return true
+  }
+
+  // Hats and glasses have a program of their own, made only when one is worn.
+  dressing() {
+    if (this.p?.wear) return true
+    const gl = this.gl, p = this.sewing ||= program(gl, S.wearVert, S.wearFrag)
+    if (!this.p || (this.parallel && !gl.isContextLost() && !gl.getProgramParameter(p, this.parallel.COMPLETION_STATUS_KHR))) return false
+    this.p.wear = finish(gl, p)
+    return true
+  }
+  piece({ kind, name }) {
+    const have = (this.pieces ||= {})[kind + name]; if (have) return have
+    const gl = this.gl, m = wearMesh(kind, name), vao = gl.createVertexArray(), b = this.buffer(m.data); gl.bindVertexArray(vao)
+    for (const [loc, n, at] of [[0, 3, 0], [1, 3, 12], [2, 4, 24], [3, 4, 40]]) this.attrib(b, loc, n, 56, at)
+    this.index(m.idx); gl.bindVertexArray(null)
+    return this.pieces[kind + name] = { vao, solid: m.solid, lens: m.lens }
+  }
+  // lens: the see-through parts, which come after everything solid.
+  wear(s, lens) {
+    const gl = this.gl, u = this.p.wear
+    for (const w of s.wear) {
+      const m = this.piece(w), n = lens ? m.lens : m.solid; if (!n) continue
+      gl.uniformMatrix4fv(u.uAt, false, w.at); gl.uniform4fv(u.uForm, w.form); gl.uniform3fv(u.uOwn, w.dye); gl.uniform4fv(u.uLens, w.lens)
+      gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, lens ? m.solid * 2 : 0)
+    }
   }
 
   buffer(data, usage) {
@@ -260,6 +286,7 @@ export class Renderer {
 
   draw(s, out = this.screen) {
     const gl = this.gl, P = this.p, m = this.shape(s.shape), { w, h } = out
+    const worn = s.wear?.length && this.dressing()
     const [cx, cy, W, H] = this.layers(out, s.bounds || [-1, -1, 1, 1]), { a, b } = out
     // The same view, cut down to the layers.
     const vp = new Float32Array(s.vp), kx = w / W, ky = h / H, ox = (w - 2 * cx) / W - 1, oy = (h - 2 * cy) / H - 1
@@ -283,6 +310,7 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadeFbo); gl.viewport(0, 0, 256, 256); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
     gl.useProgram(P.shade.p); gl.uniform3fv(P.shade.uSun, s.sun); gl.uniform1f(P.shade.uFloor, FLOOR)
     gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0)
+    if (worn && s.floor) { const u = P.wear; gl.useProgram(u.p); gl.uniform1f(u.uCast, 1); gl.uniform3fv(u.uSun, s.sun); gl.uniform1f(u.uFloor, FLOOR); this.wear(s); gl.bindVertexArray(m.vao) }
 
     // 3. how thick it is
     gl.bindFramebuffer(gl.FRAMEBUFFER, out.thickFbo); gl.viewport(0, 0, a, b); gl.clear(gl.COLOR_BUFFER_BIT)
@@ -346,8 +374,13 @@ export class Renderer {
       gl.uniform1f(u.uGloss, s.gloss); gl.uniform1f(u.uFloor, FLOOR); this.faceUniforms(u, s)
       gl.uniform1i(u.uBits, 5); gl.uniform1f(u.uHasBits, pieces ? 1 : 0)
     }
-    jelly(P.jelly); gl.uniform1f(P.jelly.uIsBall, 0)
+    jelly(P.jelly); gl.uniform1f(P.jelly.uIsBall, 0); gl.uniform4fv(P.jelly.uHat, worn && s.wear.find(w => w.rest)?.rest || [0, 0, 0, 0]); gl.uniform4fv(P.jelly.uRims, worn && s.wear.find(w => w.rims)?.rims || [0, 0, 0, 0])
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0)
+    if (worn) {
+      const u = P.wear; gl.useProgram(u.p); gl.uniform1f(u.uCast, 0); gl.uniform1f(u.uFoot, FLOOR + s.off[1] + s.height * s.pose[3] * s.dims[1] * 0.8)
+      gl.uniformMatrix4fv(u.uVP, false, s.vp); gl.uniform3fv(u.uCam, s.cam); gl.uniform3fv(u.uKey, s.key); gl.uniform3fv(u.uSun, s.sun); gl.uniform3fv(u.uBg, s.bg); gl.uniform1f(u.uDark, s.dark); gl.uniform3fv(u.uColor, s.color)
+      this.wear(s); gl.disable(gl.CULL_FACE); this.wear(s, true); gl.enable(gl.CULL_FACE)
+    }
     if (s.balls.length) {
       jelly(P.ball); gl.bindVertexArray(this.sphere.vao)
       for (const q of s.balls) {

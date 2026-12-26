@@ -235,11 +235,7 @@ void main(){
   c=vec4(max(over-under*(1.-a)+grain*step(.0005,a),0.),clamp(a+grain*step(.0005,a),0.,1.));
 }`
 
-export const jellyFrag = head + `
-in vec3 vP; in vec3 vN; in vec3 vX; in vec3 vXN; out vec4 c;
-uniform vec3 uCam; uniform mat4 uVP; uniform vec2 uRes; uniform vec4 uCrop; uniform vec3 uKey; uniform vec3 uSun;
-uniform sampler2D uThick; uniform sampler2D uBack; uniform sampler2D uInside;
-uniform float uClear; uniform float uGloss; uniform float uIsBall; uniform sampler2D uBits; uniform float uHasBits; uniform vec4 uBall; uniform float uFloor; uniform sampler2D uShade;` + colourMath + faceMath + `
+const roomMath = `
 float box(vec3 d,vec3 at,vec2 size,float soft){
   float k=dot(d,at); if(k<=0.)return 0.;
   vec3 r=normalize(cross(vec3(0.,1.,0.),at)), t=cross(at,r);
@@ -258,7 +254,15 @@ vec3 room(vec3 d,float lamps){
   r+=lamps*vec3(1.)*box(d,uSun,vec2(.7,.3),.16)*3.2;
   return r;
 }
-void main(){
+`
+
+export const jellyFrag = head + `
+in vec3 vP; in vec3 vN; in vec3 vX; in vec3 vXN; out vec4 c;
+uniform vec3 uCam; uniform mat4 uVP; uniform vec2 uRes; uniform vec4 uCrop; uniform vec3 uKey; uniform vec3 uSun;
+uniform sampler2D uThick; uniform sampler2D uBack; uniform sampler2D uInside;
+uniform float uClear; uniform float uGloss; uniform float uIsBall; uniform sampler2D uBits; uniform float uHasBits; uniform vec4 uBall; uniform float uFloor; uniform sampler2D uShade;
+uniform vec4 uHat; uniform vec4 uRims; // where a hat rests and how wide; how big, wide, high and dark the glasses are
+` + colourMath + faceMath + `` + roomMath + `void main(){
   vec3 N=normalize(vN), V=normalize(uCam-vP);
   float nv=max(dot(N,V),0.);
   vec2 uv=(gl_FragCoord.xy-uCrop.xy)*uCrop.zw; // place on the jelly's own layers
@@ -317,6 +321,9 @@ void main(){
   // Corners near the floor get less light.
   float ground=clamp((vP.y-uFloor)/.55,0.,1.); col*=mix(mix(.74,.9,uClear),1.,ground);
 
+  // A hat keeps the light off the head under it.
+  if(uHat.w>0.&&uIsBall<.5){ float d=length((vP-uHat.xyz)*vec3(1.,1.25,1.))/uHat.w; col*=1.-.52*(1.-smoothstep(.62,1.75,d)); }
+
   // Face, set just under the skin. On a flat logo the lamps would shine right across it, so there it stays clear of them.
   float matt=0.;
   if(uIsBall<.5&&vXN.z>-.02){
@@ -367,6 +374,11 @@ void main(){
       vec3 pink=mix(vec3(.86,.15,.20),vec3(.52,.05,.09),(1.-smoothstep(.0,.007,abs(q.x)))*(1.-smoothstep(-.012,.008,-q.y-.012))*.8);
       col=mix(col,pink,(1.-smoothstep(-px,px,td))*glad);
     }
+    // Glasses throw a soft shadow, away from the lamp.
+    if(uRims.w>0.){
+      vec2 g=p+vec2(uKey.x*.05,.045); g.x=abs(g.x)-uFace.z/uFace.w; float d=pill(g,uRims.xy);
+      col*=1.-uRims.w*mix(exp(-abs(d)*22.),1.-smoothstep(-.05,.09,d),uRims.z);
+    }
     matt=max(matt,1.-smoothstep(-.01,.04,md));
     float mm=1.-smoothstep(-px,px,md), wideOpen=smoothstep(.03,.07,uMouth.y);
     vec3 mouth=mix(ink,vec3(.10,.008,.016),wideOpen);
@@ -390,4 +402,66 @@ void main(){
   float a=1.;
   if(uIsBall>1.5){ a=.20+.8*pow(1.-nv,2.2); a=clamp(a+dot(refl,vec3(.333))*F*uGloss*.9,0.,1.); }
   c=vec4(toS(col)*a,a);
+}`
+
+
+// Hats and glasses. The same few lines draw them and, from the lamp's side, their shadow.
+export const wearVert = head + `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aDye; layout(location=3) in vec4 aUse; // u, v, what it is made of, which eye
+uniform mat4 uVP; uniform mat4 uAt; uniform vec4 uForm; // how far apart the eyes are, how bent, how the tip swings
+uniform vec3 uSun; uniform float uFloor; uniform float uCast;
+out vec3 vP; out vec3 vN; out vec3 vX; out float vT; out vec3 vUse; out vec4 vDye;
+void main(){
+  vec3 p=aPos, n=aNrm; p.x+=aUse.w*uForm.x; p.z-=uForm.y*p.x*p.x; n.x+=2.*uForm.y*p.x*n.z;
+  float h=max(p.y,0.); p.xz+=uForm.zw*h*h; n.y-=2.*h*dot(uForm.zw,n.xz);
+  mat3 A=mat3(uAt); vec3 w=(uAt*vec4(p,1.)).xyz;
+  vP=w; vN=A*(n/vec3(dot(A[0],A[0]),dot(A[1],A[1]),dot(A[2],A[2]))); vX=p; vUse=aUse.xyz; vDye=aDye; vT=0.;
+  if(uCast>.5){ float up=w.y-uFloor; vec2 q=w.xz-uSun.xz/uSun.y*up; vT=up/uSun.y; gl_Position=vec4(q/3.2,0.,1.); }
+  else gl_Position=uVP*vec4(w,1.);
+}`
+export const wearFrag = head + `
+in vec3 vP; in vec3 vN; in vec3 vX; in float vT; in vec3 vUse; in vec4 vDye; out vec4 c;
+uniform vec3 uCam; uniform vec3 uKey; uniform vec3 uSun; uniform float uCast; uniform vec3 uOwn; uniform vec4 uLens; uniform float uFoot;` + colourMath + roomMath + `
+float noise(vec3 p){ return sin(p.x)*sin(p.y+1.3*sin(p.z))*sin(p.z+.7*sin(p.x*.7)); }
+void main(){
+  if(uCast>.5){ c=vec4((gl_FrontFacing?vT:-vT)*2.2,0.,0.,1.); return; }
+  vec3 N=normalize(vN), V=normalize(uCam-vP), C=mix(vDye.rgb,vDye.rgb*uOwn,vDye.a); int kind=int(vUse.z+.5);
+  if(kind==8&&dot(N,V)<0.)N=-N;
+  float gloss=0., metal=0., fuzz=0., wrap=.35, line=1., dim=mix(1.,.42,uDark);
+  if(kind==0)gloss=1.;
+  else if(kind==1)fuzz=.5;
+  else if(kind==2){
+    // Knitted: rows of small V-shaped stitches.
+    vec2 q=vUse.xy; float far=max(fwidth(q.x),fwidth(q.y)); q.y+=abs(fract(q.x)-.5)*.9; vec2 g=fract(q)-.5; float x=abs(abs(g.x)-.25);
+    float h=1.-smoothstep(.06,.27,x)*.75; h*=1.-.55*smoothstep(.28,.5,abs(g.y)); line=mix(mix(.52,1.14,h),.93,smoothstep(.25,.7,far)); fuzz=.6;
+  }
+  else if(kind==3){ float r=.5+.5*cos(vUse.x*6.2832); line=mix(.55,1.12,pow(r,.7)); fuzz=.6; }
+  else if(kind==4){ metal=1.; gloss=1.; }
+  else if(kind==5){
+    // Paper with slanted stripes.
+    float q=vUse.x+vUse.y*.55, w=max(fwidth(q),.001), s=abs(fract(q)-.5); C=mix(C,vec3(.92,.90,.86),smoothstep(-w,w,s-.27)); gloss=.32;
+  }
+  else if(kind==6){ float n=noise(vX*62.)*.6+noise(vX*131.+2.)*.4; line=1.+.24*n; N=normalize(N+.38*vec3(noise(vX*88.+1.),noise(vX*88.+4.),noise(vX*88.+7.))); fuzz=1.; wrap=.6; }
+  else if(kind==7){ gloss=.42; fuzz=.25; }
+  float nv=max(dot(N,V),0.), key=clamp((dot(N,uKey)+wrap)/(1.+wrap),0.,1.), back=max(dot(N,uSun),0.), up=N.y*.5+.5;
+  vec3 r=reflect(-V,N), sky=mix(mix(uBg*.42,uBg*.30+.34,up),mix(uBg*.5+.03,uBg*.6+.15,up),uDark);
+  vec3 lit=sky+vec3(1.,.985,.96)*(key*mix(.60,.66,uDark)+back*.16);
+  // It stands in the jelly's own glow.
+  float low=1.-smoothstep(0.,.55,vP.y-uFoot); lit+=pow(uColor,vec3(.8))*low*(1.-up)*.35; lit*=mix(1.,.80,low*(1.-up));
+  if(kind==8){
+    float F=.04+.96*pow(1.-nv,5.), k=dot(vUse.xy,vec2(.62,.78)), w=fwidth(k); vec3 shine=min(room(r,1.),vec3(2.5));
+    float glare=(smoothstep(-w,w,k-.18)*smoothstep(w,-w,k-.42)+smoothstep(-w,w,k-.52)*smoothstep(w,-w,k-.60))*mix(.16,.20,uLens.w);
+    vec3 own=uLens.rgb*(uLens.w>.6?vec3(.5+.9*max(-vUse.y,0.)):lit); float a=uLens.w; F*=mix(.8,.45,step(.6,uLens.w)); vec3 col=own*a+shine*F; float b=clamp(a+dot(shine,vec3(.333))*F,0.,1.);
+    col/=max(b,.001); b=b+glare*(1.-b); c=vec4(mix(toS(min(col,1.)),vec3(1.),glare)*b,b); return;
+  }
+  vec3 col=C*lit*line;
+  col+=pow(C,vec3(.6))*fuzz*pow(1.-nv,2.4)*(.16+.5*back+.3*key)*mix(1.,.7,uDark);
+  if(metal>.5){
+    // Polished: a bright sky, a dark horizon, the floor's light from below, and the lamps.
+    float y=r.y+.12*r.x; vec3 lamps=min(room(r,1.)-room(r,0.),vec3(6.)); float g=mix(.62,.26,smoothstep(-.7,-.08,y))+.95*smoothstep(-.06,.5,y)*(1.-.35*smoothstep(.55,.95,y));
+    col=C*(.10+.30*lit+g*mix(1.,.8,uDark)+lamps*.35)+vec3(1.,.93,.75)*(lamps*.07+pow(1.-nv,4.)*.25);
+  }
+  else if(gloss>0.){ float F=.045+.955*pow(1.-nv,5.); vec3 calm=room(r,0.), lamps=min(room(r,1.)-calm,vec3(14.)); col=mix(col,calm,(F-.045)*.55*gloss)+lamps*F*gloss*.75; }
+  vec3 over=max(col-.78,vec3(0.)); col=min(col,vec3(.78))+.22*(1.-exp(-over*2.6));
+  c=vec4(toS(col),1.);
 }`

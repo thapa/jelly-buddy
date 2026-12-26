@@ -31,6 +31,9 @@ export function wrapper(color: string, dark = false, shift = 55): Wrapper {
     : { page: hex(0.87 + 0.05 * near, 0.12 * k, H), card: hex(0.972, 0.028 * k, H), well: hex(0.925, 0.055 * k, H), ink: hex(0.27, 0.095 * k, h), soft: hex(0.45, 0.085 * k, h), onInk: hex(0.975, 0.03 * k, H), jelly: color }
 }
 
+/** The pale ground a jelly of this colour stands on when the page around it is white. */
+export function tint(color: string, dark = false): string { const [, c, h] = lch(color), k = Math.min(1, c / 0.1); return dark ? hex(0.27, 0.035 * k, h) : hex(0.955, 0.03 * k, h) }
+
 // The same colours under the names shadcn/ui knows.
 export function tokens(color: string, dark = false, shift = 55): CSSProperties {
   const w = wrapper(color, dark, shift)

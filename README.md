@@ -78,6 +78,9 @@ Use only logos you have the right to use.
 | `face-size`, `eye-gap` | About 0.75 to 1.35 |
 | `face-x`, `face-y` | -0.25 to 0.25, sideways and up |
 | `blush` | 0 to 1.6 |
+| `hat` | `none`, `party`, `crown`, `beanie`, `chef`, `cowboy`, `wizard`, `bow`, `flower` |
+| `glasses` | `none`, `round`, `shades`, `heart`, `star` |
+| `hat-color`, `glasses-color` | Any CSS color. Left out, they keep the color they come in. |
 | `nature` | `friendly`, `calm`, `playful`, `shy` |
 | `tall`, `wide`, `deep` | About 0.75 to 1.25 |
 | `size` | 0.4 to 1.4, how much of its box it fills |

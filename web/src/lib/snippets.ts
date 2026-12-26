@@ -181,6 +181,7 @@ export const options: [string, string, string][] = [
   ['shape', 'The body', Object.keys(SHAPE_NAMES).filter(s => s !== 'logo').join(', ')], ['color', 'Any CSS color', '#1fa2ff, tomato'],
   ['color2', 'A second color to blend in', '#9448ff, gold'], ['fill', 'What floats inside', list('fill')],
   ['eyes', 'Eye style', list('eyes')], ['mouth', 'Mouth style', list('mouth')], ['nature', 'How it treats the mouse', list('nature')],
+  ['hat', 'What it wears on its head', list('hat')], ['glasses', 'What it wears on its nose', list('glasses')], ['hat-color, glasses-color', 'Another color for them, any CSS color', '#1fa2ff, tomato'],
   ['face', 'With a face or without', 'on, off'], ['mood', 'How it feels', 'idle, happy, wink, surprised, thinking, notify, shy, asleep, sad'], ['size', 'How much of its box it fills', '0.4 to 1.4'],
   ['tall, wide, deep', 'Stretch the body', '0.75 to 1.25'], ['softness', 'Firm or squishy', '0 to 1'], ['wobble', 'How long it jiggles', '0 to 1'],
   ['character', 'All of it in one piece, as Get code writes it. Your own logo travels this way', 'shape=star&color=ffc91f'],
